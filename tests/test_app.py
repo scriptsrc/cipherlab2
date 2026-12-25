@@ -1,0 +1,92 @@
+import asyncio
+
+import pytest
+from textual.widgets import DataTable, Select, TextArea, TabbedContent
+
+from cipherlab.app import CipherLab
+
+
+async def wait(pilot, cond, seconds=20):
+    for _ in range(seconds * 10):
+        await pilot.pause(0.1)
+        if cond():
+            return
+    raise AssertionError("timed out")
+
+
+async def attack(app, pilot):
+    await pilot.press("ctrl+g")
+    await wait(pilot, lambda: app.shown and not app.running and not app.dirty)
+
+
+async def test_crack_caesar():
+    app = CipherLab()
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        await attack(app, pilot)
+        assert app.query_one(TabbedContent).active == "results"
+        assert app.shown[0][1].cipher == "Caesar shift"
+        assert app.query_one(DataTable).row_count >= 1
+
+
+async def test_onion_layers_and_back():
+    app = CipherLab("layers")
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        await attack(app, pilot)
+        await pilot.press("ctrl+l")
+        await wait(pilot, lambda: app.report.raw.startswith("PNYY"))
+        await attack(app, pilot)
+        assert app.shown[0][1].text.startswith("CALL ME ISHMAEL")
+        await pilot.press("ctrl+b")
+        await wait(pilot, lambda: app.report.layers)
+
+
+async def test_changing_input_discards_running_attack():
+    app = CipherLab("mono")
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        await pilot.press("ctrl+g")
+        app.query_one("#sample", Select).value = "k4"
+        await wait(pilot, lambda: app.report.raw.startswith("OBKR"))
+        await pilot.pause(2)
+        assert not app.shown and app.query_one(DataTable).row_count == 0
+
+
+@pytest.mark.parametrize("text", ["", "HI", "[bold]not markup[/", "日本語", "😀" * 30])
+async def test_odd_input(text):
+    app = CipherLab()
+    async with app.run_test(size=(80, 24)) as pilot:
+        await wait(pilot, lambda: app.report)
+        app.query_one(TextArea).load_text(text)
+        await wait(pilot, lambda: app.report.raw == text.strip())
+        await pilot.press("ctrl+g")
+        await pilot.pause(1)
+
+
+async def test_zodiac_in_the_interface():
+    app = CipherLab("z408")
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        await attack(app, pilot)
+        assert app.shown[0][1].text.startswith("ILIKEKILLING")
+        app.query_one("#sample", Select).value = "caesar"
+        await wait(pilot, lambda: app.report.tokens is None)
+        assert app.query_one("#periods").display
+
+
+async def test_clear_empties_box_and_sample_can_be_picked_again():
+    app = CipherLab("k1")
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        assert app.query_one("#alphabet").value == "KRYPTOS"
+        for _ in range(2):  # the second time, the sample menu already says "Your own text"
+            await pilot.click("#clear")
+            await wait(pilot, lambda: app.report.raw == "")
+            box = app.query_one("#cipher", TextArea)
+            assert box.text == "" and app.query_one("#alphabet").value == "" and app.focused is box
+            await pilot.press("H", "E", "Y")
+            await wait(pilot, lambda: app.report.raw == "HEY")
+        app.query_one("#sample", Select).value = "k1"
+        await wait(pilot, lambda: app.report.raw.startswith("EMUF"))
+        assert app.query_one("#alphabet").value == "KRYPTOS"

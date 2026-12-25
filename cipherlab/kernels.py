@@ -1,0 +1,348 @@
+"""The hot loops, compiled to machine code by numba.
+
+nogil=True means ordinary Python threads run these on separate cores.
+"""
+import numpy as np
+from numba import njit
+
+fast = njit(cache=True, nogil=True, fastmath=True)
+
+
+@fast
+def score(a, q):
+    n = len(a)
+    if n < 4:
+        return -9.0
+    ix = a[0] * 676 + a[1] * 26 + a[2]
+    t = 0.0
+    for i in range(3, n):
+        ix = (ix % 17576) * 26 + a[i]
+        t += q[ix]
+    return t / (n - 3)
+
+
+@fast
+def seed(s):
+    np.random.seed(s)
+
+
+@fast
+def climb_substitution(c, key, q, perturb):
+    """Swap pairs of key letters while that improves the score. Mutates key."""
+    for _ in range(perturb):
+        i, j = np.random.randint(26), np.random.randint(26)
+        key[i], key[j] = key[j], key[i]
+    n = len(c)
+    p = np.empty(n, np.int64)
+    for i in range(n):
+        p[i] = key[c[i]]
+    best = score(p, q)
+    improved = True
+    while improved:
+        improved = False
+        for i in range(25):
+            for j in range(i + 1, 26):
+                key[i], key[j] = key[j], key[i]
+                for k in range(n):
+                    p[k] = key[c[k]]
+                s = score(p, q)
+                if s > best + 1e-6:
+                    best, improved = s, True
+                else:
+                    key[i], key[j] = key[j], key[i]
+    return best
+
+
+@fast
+def _shift(c, key, sign, alpha, p):
+    m = len(key)
+    for i in range(len(c)):
+        p[i] = alpha[(sign * (c[i] - key[i % m])) % 26]
+
+
+@fast
+def climb_shifts(c, key, sign, alpha, q, perturb):
+    """Try all 26 shifts at each key position until nothing improves.
+
+    c and key are positions within `alpha`. sign=1 Vigenere, -1 Beaufort."""
+    m = len(key)
+    for _ in range(perturb):
+        key[np.random.randint(m)] = np.random.randint(26)
+    p = np.empty(len(c), np.int64)
+    _shift(c, key, sign, alpha, p)
+    best = score(p, q)
+    improved = True
+    while improved:
+        improved = False
+        for i in range(m):
+            keep = key[i]
+            for k in range(26):
+                key[i] = k
+                _shift(c, key, sign, alpha, p)
+                s = score(p, q)
+                if s > best + 1e-6:
+                    best, keep, improved = s, k, True
+            key[i] = keep
+    return best
+
+
+@fast
+def try_words(c, flat, starts, sign, alpha, q, out):
+    """Score every candidate keyword of a dictionary attack."""
+    p = np.empty(len(c), np.int64)
+    for w in range(len(starts) - 1):
+        _shift(c, flat[starts[w] : starts[w + 1]], sign, alpha, p)
+        out[w] = score(p, q)
+
+
+@fast
+def uncolumn(c, order, p):
+    n, k = len(c), len(order)
+    pos = 0
+    for r in range(k):
+        i = order[r]
+        while i < n:
+            p[i] = c[pos]
+            pos += 1
+            i += k
+
+
+@fast
+def anneal_columns(c, order, q, steps, t0):
+    """Simulated annealing over column orders. Mutates order to the best found."""
+    k = len(order)
+    p = np.empty(len(c), np.int64)
+    cur = order.copy()
+    uncolumn(c, cur, p)
+    s = best = score(p, q)
+    trial = cur.copy()
+    for step in range(steps):
+        t = t0 * (1 - step / steps) + 1e-4
+        trial[:] = cur
+        kind = np.random.randint(3)
+        i, j = np.random.randint(k), np.random.randint(k)
+        if kind == 0:
+            trial[i], trial[j] = trial[j], trial[i]
+        elif kind == 1:  # move one column elsewhere
+            v = trial[i]
+            if i < j:
+                for x in range(i, j):
+                    trial[x] = trial[x + 1]
+            else:
+                for x in range(i, j, -1):
+                    trial[x] = trial[x - 1]
+            trial[j] = v
+        else:  # relabel: rotate which column comes first
+            for x in range(k):
+                trial[x] = (cur[x] + 1 + i) % k
+        uncolumn(c, trial, p)
+        s2 = score(p, q)
+        if s2 > s or np.random.random() < np.exp((s2 - s) / t):
+            cur[:] = trial
+            s = s2
+            if s > best:
+                best = s
+                order[:] = cur
+    return best
+
+
+@fast
+def _balance(counts, n, expected):
+    """How far the letter counts stray from the language (0 = identical)."""
+    d = 0.0
+    for i in range(26):
+        d += abs(counts[i] / n - expected[i])
+    return d
+
+
+@fast
+def anneal_homophonic(c, m, key, q, expected, steps, t0, weight):
+    """Several symbols may share a letter. Repoint one symbol at a time.
+
+    Only the four-letter windows touching that symbol are rescored, which is
+    what makes millions of tries affordable. The balance penalty stops the
+    search from spelling everything with a few very common letters."""
+    n = len(c)
+    windows = n - 3
+    # For each symbol, the windows it appears in.
+    size = np.zeros(m + 1, np.int64)
+    last = np.full(m, -1, np.int64)
+    for w in range(windows):
+        for o in range(4):
+            s = c[w + o]
+            if last[s] != w:
+                last[s] = w
+                size[s + 1] += 1
+    start = np.cumsum(size)
+    fill = start[:-1].copy()
+    touch = np.empty(start[-1], np.int64)
+    last[:] = -1
+    for w in range(windows):
+        for o in range(4):
+            s = c[w + o]
+            if last[s] != w:
+                last[s] = w
+                touch[fill[s]] = w
+                fill[s] += 1
+    uses = np.zeros(m, np.int64)
+    counts = np.zeros(26, np.int64)
+    p = np.empty(n, np.int64)
+    for i in range(n):
+        uses[c[i]] += 1
+        p[i] = key[c[i]]
+        counts[p[i]] += 1
+    value = np.empty(windows)
+    total = 0.0
+    for w in range(windows):
+        value[w] = q[((p[w] * 26 + p[w + 1]) * 26 + p[w + 2]) * 26 + p[w + 3]]
+        total += value[w]
+    cum = np.cumsum(expected)
+    bal = _balance(counts, n, expected)
+    cur = total / windows - weight * bal
+    best, best_key, k = cur, key.copy(), key.copy()
+    for step in range(steps):
+        t = t0 * (1 - step / steps) + 1e-5
+        s = np.random.randint(m)
+        old = k[s]
+        new = min(25, np.searchsorted(cum, np.random.random()))
+        if new == old:
+            continue
+        k[s] = new
+        delta = 0.0
+        for x in range(start[s], start[s + 1]):
+            w = touch[x]
+            delta += q[((k[c[w]] * 26 + k[c[w + 1]]) * 26 + k[c[w + 2]]) * 26 + k[c[w + 3]]] - value[w]
+        counts[old] -= uses[s]
+        counts[new] += uses[s]
+        bal = _balance(counts, n, expected)
+        s2 = (total + delta) / windows - weight * bal
+        if s2 > cur or np.random.random() < np.exp((s2 - cur) / t):
+            cur = s2
+            total += delta
+            for x in range(start[s], start[s + 1]):
+                w = touch[x]
+                value[w] = q[((k[c[w]] * 26 + k[c[w + 1]]) * 26 + k[c[w + 2]]) * 26 + k[c[w + 3]]]
+            if cur > best:
+                best = cur
+                best_key[:] = k
+        else:
+            k[s] = old
+            counts[old] += uses[s]
+            counts[new] -= uses[s]
+    key[:] = best_key
+    return best
+
+
+ROW = np.array([i // 5 for i in range(25)])
+COL = np.array([i % 5 for i in range(25)])
+LEFT = np.array([i - 1 if i % 5 else i + 4 for i in range(25)])
+UP = np.array([(i + 20) % 25 for i in range(25)])
+
+
+@fast
+def unplayfair(c, sq, pos, p):
+    """Decrypt pairs with a 5x5 square (letters row by row)."""
+    for i in range(25):
+        pos[sq[i]] = i
+    for i in range(0, len(c) - 1, 2):
+        a, b = pos[c[i]], pos[c[i + 1]]
+        if a == b:  # strict Playfair never does this, but real operators did
+            x, y = a, b
+        elif ROW[a] == ROW[b]:
+            x, y = LEFT[a], LEFT[b]
+        elif COL[a] == COL[b]:
+            x, y = UP[a], UP[b]
+        else:
+            x, y = a - COL[a] + COL[b], b - COL[b] + COL[a]
+        p[i], p[i + 1] = sq[x], sq[y]
+
+
+@fast
+def try_squares(c, squares, q, out):
+    """Score every key square of a dictionary attack."""
+    p, pos = np.empty(len(c), np.int64), np.zeros(26, np.int64)
+    for w in range(len(squares)):
+        unplayfair(c, squares[w], pos, p)
+        out[w] = score(p, q)
+
+
+@fast
+def anneal_playfair(c, sq, q, steps, t0):
+    """Shuffle the square: mostly swap two letters, sometimes whole rows,
+    columns or a mirror image. Mutates sq to the best found."""
+    p, pos = np.empty(len(c), np.int64), np.zeros(26, np.int64)
+    cur, trial = sq.copy(), sq.copy()
+    unplayfair(c, cur, pos, p)
+    s = best = score(p, q)
+    for step in range(steps):
+        t = t0 * (1 - step / steps) + 1e-5
+        trial[:] = cur
+        kind = np.random.randint(50)
+        i, j = np.random.randint(5), np.random.randint(5)
+        if kind == 0:
+            for x in range(5):
+                trial[i * 5 + x], trial[j * 5 + x] = cur[j * 5 + x], cur[i * 5 + x]
+        elif kind == 1:
+            for x in range(5):
+                trial[x * 5 + i], trial[x * 5 + j] = cur[x * 5 + j], cur[x * 5 + i]
+        elif kind == 2:
+            for x in range(25):
+                trial[x] = cur[24 - x]
+        elif kind == 3:
+            for x in range(25):
+                trial[x] = cur[x // 5 * 5 + 4 - x % 5]
+        elif kind == 4:
+            for x in range(25):
+                trial[x] = cur[x % 5 * 5 + x // 5]
+        else:
+            a, b = np.random.randint(25), np.random.randint(25)
+            trial[a], trial[b] = cur[b], cur[a]
+        unplayfair(c, trial, pos, p)
+        s2 = score(p, q)
+        if s2 > s or np.random.random() < np.exp((s2 - s) / t):
+            cur[:] = trial
+            s = s2
+            if s > best:
+                best = s
+                sq[:] = cur
+    return best
+
+
+@fast
+def turn_grid(x, w, clockwise, out):
+    """Write x in rows of w letters, turn the page a quarter, read the rows."""
+    n, t = len(x), 0
+    for k in range(w):
+        col = k if clockwise else w - 1 - k
+        if col >= n:
+            continue
+        if clockwise:
+            for i in range((n - 1 - col) // w * w + col, -1, -w):
+                out[t] = x[i]
+                t += 1
+        else:
+            for i in range(col, n, w):
+                out[t] = x[i]
+                t += 1
+
+
+@fast
+def try_turns(c, q, widest):
+    """Every way of turning the text once or twice. Returns the score and
+    (width, clockwise) for each turn; a second width of 0 means one turn."""
+    n = len(c)
+    y, z = np.empty(n, np.int64), np.empty(n, np.int64)
+    best, found = -99.0, (0, 0, 0, 0)
+    for w1 in range(2, widest + 1):
+        for d1 in range(2):
+            turn_grid(c, w1, d1 == 1, y)
+            s = score(y, q)
+            if s > best:
+                best, found = s, (w1, d1, 0, 0)
+            for w2 in range(2, widest + 1):
+                for d2 in range(2):
+                    turn_grid(y, w2, d2 == 1, z)
+                    s = score(z, q)
+                    if s > best + 1e-9:
+                        best, found = s, (w1, d1, w2, d2)
+    return best, found

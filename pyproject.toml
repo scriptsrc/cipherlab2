@@ -1,0 +1,23 @@
+[project]
+name = "cipherlab"
+version = "0.1.0"
+description = "A learning workbench for analysing and cracking classical ciphers"
+requires-python = ">=3.11,<3.14"
+dependencies = ["textual>=8", "textual-serve>=1.1", "numpy", "numba"]
+
+[project.scripts]
+cipherlab = "cipherlab.__main__:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "wordfreq"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cipherlab"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
