@@ -105,3 +105,17 @@ def test_exact_models_solver_in_the_app():
     assert best.text == P and best.verdict == "Solved"
     k4 = solvers.run(analysis.analyze(Y.K4, None, Y.CRIB_TEXT), [("cribmodels", "en")], {"cribs": Y.CRIB_TEXT})[0]
     assert k4.verdict == "Unlikely" and "Ruled out" in k4.how
+
+
+def test_hunt_resumes_columnar_parts_from_its_ledger(tmp_path):
+    from cipherlab import kryptos
+
+    first = H.Hunt(kryptos.K4, kryptos.CRIBS, tmp_path, workers=2, widest_exhaustive=4, narrowest_exhaustive=4, log=lambda m: None)
+    first.exhaustive()
+    assert len((tmp_path / "parts-done.txt").read_text().split("\n")) - 1 == 2 * 2 * 4  # 2 alphabets, 2 directions, 4 first columns
+    said = []
+    again = H.Hunt(kryptos.K4, kryptos.CRIBS, tmp_path, workers=2, widest_exhaustive=5, narrowest_exhaustive=4, log=said.append)
+    again.exhaustive()
+    assert any("Skipping 16" in m for m in said)
+    assert "columnar 4 (ordinary alphabet)" not in again.progress  # width 4 was not rerun
+    assert again.progress["columnar 5 (ordinary alphabet)"].startswith("10/10")

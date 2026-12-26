@@ -397,11 +397,13 @@ class Hunt:
     Writes findings.jsonl (every full match and each space's best) and summary.txt
     to out_dir, and rewrites the summary as it goes, so it can be read at any time."""
 
-    def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print):
+    def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
+                 narrowest_exhaustive=2):
         self.text, self.cribs, self.out = text, cribs, Path(out_dir)
         self.deadline = time.time() + hours * 3600
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
         self.widest, self.texts, self.log = widest_exhaustive, texts or {}, log
+        self.narrowest = narrowest_exhaustive
         self.lock = threading.Lock()
         self.best: dict[str, Finding] = {}
         self.full: list[Finding] = []
@@ -458,8 +460,21 @@ class Hunt:
 
     def exhaustive(self):
         sts = setups(self.text, self.cribs)
-        jobs = [(st, w, first, inv) for w in range(2, self.widest + 1) for first in range(w) for st in sts for inv in (False, True)]
+        jobs = [(st, w, first, inv) for w in range(self.narrowest, self.widest + 1) for first in range(w)
+                for st in sts for inv in (False, True)]
+        # Finished parts are listed in parts-done.txt, so a run that was interrupted can resume.
+        ledger = self.out / "parts-done.txt"
+        finished = set(ledger.read_text().split("\n")) if ledger.exists() else set()
+        part_name = lambda st, w, first, inv: f"{w}|{first}|{st.aname}|{'inverse' if inv else 'standard'}"
+        before = len(jobs)
+        jobs = [j for j in jobs if part_name(*j) not in finished]
+        if before > len(jobs):
+            self.log(f"Skipping {before - len(jobs)} columnar parts finished by an earlier run (see {ledger}).")
         done = {}
+        for line in finished:  # count parts an earlier run finished, so progress reads n of 2w
+            if line:
+                w, _, aname, _ = line.split("|")
+                done[f"columnar {w} ({aname})"] = done.get(f"columnar {w} ({aname})", 0) + 1
 
         def run(job):
             st, w, first, inv = job
@@ -472,6 +487,8 @@ class Hunt:
                 self.record(columnar_finding(st, w, r, tried, inv))
             key = f"columnar {w} ({st.aname})"
             with self.lock:
+                with open(ledger, "a") as fh:
+                    fh.write(part_name(st, w, first, inv) + "\n")
                 done[key] = done.get(key, 0) + 1
                 self.progress[key] = f"{done[key]}/{2 * w} parts, best {best}/{len(st.cp)}, last part {time.time() - t:.0f} s"
                 b = self.best.get(f"columnar exhaustive ({st.aname})")

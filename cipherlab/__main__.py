@@ -14,6 +14,7 @@ def main():
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
     h.add_argument("--widest", type=int, default=12, help="try every column order up to this many columns (default 12; 13 takes all night)")
+    h.add_argument("--narrowest", type=int, default=2, help="skip column counts below this in the every-order search (default 2)")
     h.add_argument("--texts", help="folder of .txt files to try as running keys, as well as the Kryptos texts")
     h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
     h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
@@ -22,7 +23,8 @@ def main():
         from . import hunt, kryptos
 
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
-        hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts).run()
+        hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts,
+                  narrowest_exhaustive=a.narrowest).run()
     elif a.k4:
         from .kryptos import sheet
 

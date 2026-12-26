@@ -39,6 +39,7 @@ sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been 
 
     .venv/bin/python -m cipherlab --hunt --hours 6            # uses every core but one
     .venv/bin/python -m cipherlab --hunt --texts my-books/    # also try .txt files as running keys
+    .venv/bin/python -m cipherlab --hunt --narrowest 13 --widest 13 --hours 24 --out hunt-13   # every 13-column order
 
 The hunt tests cipher models against K4's clues exactly: for each model it works out the most clue letters any key
 could get right, so a model that falls short is ruled out completely. It covers autokey (any primer length), running
@@ -47,6 +48,9 @@ repeating key, every columnar order up to `--widest` columns (12 by default, bot
 before or after), then random restarts over 13 to 24 columns until time runs out. Results go to
 `hunt-results/summary.txt`, rewritten as it goes. A full match is only interesting if its "expected by luck" figure
 is well below 1: past about 15 columns, 24 known letters can't single out one arrangement.
+
+Each finished part of the every-order search is listed in `parts-done.txt` in the output folder. Run the same command
+again after an interruption and it skips those parts. The 13-column search takes most of a day on 10 cores.
 
 Hill, ADFGVX, double transposition, Enigma and
 ciphers that combine homophones with transposition (Zodiac's 340) are not covered.
