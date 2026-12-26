@@ -373,3 +373,216 @@ def crib_words(cp, cc, cv, flat, starts, mode, hits, offset):
             if h > top:
                 top, at = h, o
         hits[w], offset[w] = top, at
+
+
+# ---- Exact tests against known plaintext -------------------------------------
+# Families: 0 Vigenère (k = c - p), 1 Beaufort (k = c + p), 2 variant Beaufort (k = p - c).
+
+
+@fast
+def need_key(c, p, fam):
+    if fam == 0:
+        return (c - p) % 26
+    if fam == 1:
+        return (c + p) % 26
+    return (p - c) % 26
+
+
+@fast
+def best_slots(slots, keys, m, counts, top):
+    """Each key slot takes its commonest required letter. Returns (crib letters
+    that can be right, crib letters sharing a slot with another)."""
+    for s in range(m):
+        top[s] = 0
+        for k in range(26):
+            counts[s, k] = 0
+    for i in range(len(slots)):
+        s = slots[i]
+        counts[s, keys[i]] += 1
+        if counts[s, keys[i]] > top[s]:
+            top[s] = counts[s, keys[i]]
+    hits, used = 0, 0
+    for s in range(m):
+        if top[s] > 0:
+            hits += top[s]
+            used += 1
+    return hits, len(slots) - used
+
+
+@fast
+def periodic_after_moving(dest, ca, cp, cv, longest, least, slots, keys, counts, top, best):
+    """For one transposition (dest[i]: where crib letter i lands in the ciphertext),
+    the best crib score of a repeating key, for each family, period and order.
+
+    order 0: key applied before moving letters (slot = plaintext position mod m);
+    order 1: key applied after (slot = ciphertext position mod m).
+    best[order, fam, m] gets the hits; -1 where too few letters share a slot to test."""
+    n = len(cp)
+    for order in range(2):
+        for fam in range(3):
+            for i in range(n):
+                keys[i] = need_key(ca[dest[i]], cv[i], fam)
+            for m in range(1, longest + 1):
+                for i in range(n):
+                    slots[i] = (cp[i] if order == 0 else dest[i]) % m
+                h, shared = best_slots(slots, keys, m, counts, top)
+                best[order, fam, m] = h if shared >= least else -1
+
+
+@fast
+def _columnar_dest(order, n, cp, start, dest, inv):
+    """Where each crib letter lands. inv=False: written in rows, read off by columns in
+    `order` (the usual columnar). inv=True: the reverse, written in columns, read in rows."""
+    w = len(order)
+    full, extra = n // w, n % w
+    t = 0
+    for r in range(w):
+        col = order[r]
+        start[col] = t
+        t += full + (1 if col < extra else 0)
+    for i in range(len(cp)):
+        if not inv:
+            dest[i] = start[cp[i] % w] + cp[i] // w
+        else:
+            p = cp[i]
+            for col in range(w):
+                size = full + (1 if col < extra else 0)
+                if start[col] <= p < start[col] + size:
+                    dest[i] = (p - start[col]) * w + col
+                    break
+
+
+@fast
+def columnar_sweep(w, first, n, ca, cp, cv, longest, least, keep, found, nfound, inv):
+    """Every column order of width w that reads column `first` first, scored exactly
+    against the cribs. Rows of found: hits, order, fam, m, then the column order.
+    Returns the best hits seen."""
+    rest = np.empty(w - 1, np.int64)
+    t = 0
+    for x in range(w):
+        if x != first:
+            rest[t] = x
+            t += 1
+    order = np.empty(w, np.int64)
+    order[0] = first
+    k = w - 1
+    c = np.zeros(max(k, 1), np.int64)
+    start, dest = np.empty(w, np.int64), np.empty(len(cp), np.int64)
+    slots, keys = np.empty(len(cp), np.int64), np.empty(len(cp), np.int64)
+    counts, top = np.zeros((longest + 1, 26), np.int64), np.zeros(longest + 1, np.int64)
+    best = np.full((2, 3, longest + 1), -1, np.int64)
+    overall = 0
+    i = 0
+    done = False
+    while not done:
+        for x in range(k):
+            order[x + 1] = rest[x]
+        _columnar_dest(order, n, cp, start, dest, inv)
+        periodic_after_moving(dest, ca, cp, cv, longest, least, slots, keys, counts, top, best)
+        for o in range(2):
+            for f in range(3):
+                for m in range(1, longest + 1):
+                    h = best[o, f, m]
+                    if h > overall:
+                        overall = h
+                    if h >= keep and nfound[0] < len(found):
+                        row = found[nfound[0]]
+                        row[0], row[1], row[2], row[3] = h, o, f, m
+                        for x in range(w):
+                            row[4 + x] = order[x]
+                        nfound[0] += 1
+        # Heap's algorithm: next arrangement of `rest`
+        while True:
+            if i >= k:
+                done = True
+                break
+            if c[i] < i:
+                if i % 2 == 0:
+                    rest[0], rest[i] = rest[i], rest[0]
+                else:
+                    rest[c[i]], rest[i] = rest[i], rest[c[i]]
+                c[i] += 1
+                i = 0
+                break
+            c[i] = 0
+            i += 1
+    return overall
+
+
+@fast
+def anneal_columnar_cribs(w, n, ca, cp, cv, o, f, m, steps, order, inv):
+    """Search column orders of width w for one (order, family, period), maximising
+    crib letters a repeating key can get right. Mutates order to the best found."""
+    start, dest = np.empty(w, np.int64), np.empty(len(cp), np.int64)
+    slots, keys = np.empty(len(cp), np.int64), np.empty(len(cp), np.int64)
+    counts, top = np.zeros((m + 1, 26), np.int64), np.zeros(m + 1, np.int64)
+
+    def value(ordr):
+        _columnar_dest(ordr, n, cp, start, dest, inv)
+        for i in range(len(cp)):
+            keys[i] = need_key(ca[dest[i]], cv[i], f)
+            slots[i] = (cp[i] if o == 0 else dest[i]) % m
+        return best_slots(slots, keys, m, counts, top)[0]
+
+    cur = order.copy()
+    s = best = value(cur)
+    trial = cur.copy()
+    for step in range(steps):
+        t = 1.2 * (1 - step / steps) + 0.05
+        trial[:] = cur
+        i, j = np.random.randint(w), np.random.randint(w)
+        if np.random.randint(2) == 0:
+            trial[i], trial[j] = trial[j], trial[i]
+        else:  # move a column
+            v = trial[i]
+            if i < j:
+                for x in range(i, j):
+                    trial[x] = trial[x + 1]
+            else:
+                for x in range(i, j, -1):
+                    trial[x] = trial[x - 1]
+            trial[j] = v
+        s2 = value(trial)
+        if s2 >= s or np.random.random() < np.exp((s2 - s) / t):
+            cur[:] = trial
+            s = s2
+            if s > best:
+                best = s
+                order[:] = cur
+    return best
+
+
+@fast
+def autokey_best(ca, cp, cv, n, length, fam, plain_feed):
+    """Best crib score of an autokey with a primer of this length.
+
+    The key continues with the plaintext (plain_feed) or the ciphertext. Either
+    way, letter i depends only on the primer letter at i mod length, so each
+    class is solved on its own by trying all 26 primer letters. Exact.
+    Returns the hits and fills nothing else; see autokey_primer for the primer."""
+    want = np.full(n, -1, np.int64)
+    for i in range(len(cp)):
+        want[cp[i]] = cv[i]
+    hits = 0
+    for j in range(length):
+        top = 0
+        for g in range(26):
+            h, prev = 0, g  # key letter for the first position of this class
+            i = j
+            while i < n:
+                k = prev
+                c = ca[i]
+                if fam == 0:
+                    p = (c - k) % 26
+                elif fam == 1:
+                    p = (k - c) % 26
+                else:
+                    p = (c + k) % 26
+                if want[i] == p:
+                    h += 1
+                prev = p if plain_feed else c
+                i += length
+            if h > top:
+                top = h
+        hits += top
+    return hits

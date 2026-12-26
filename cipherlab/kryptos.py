@@ -81,6 +81,18 @@ SOLVED = {
 }
 
 
+MORSE = "VIRTUALLY INVISIBLE DIGETAL INTERPRETATU SHADOW FORCES LUCID MEMORY T IS YOUR POSITION SOS RQ"
+
+
+def running_key_texts():
+    """Texts on or behind the sculpture, to try as running keys."""
+    out = {f"{k} plaintext": v[1] for k, v in SOLVED.items()}
+    out |= {"K1 ciphertext": S.K1, "K2 ciphertext": S.K2, "K3 ciphertext": S.K3, "Morse code": MORSE,
+            "K1-K3 plaintext": "".join(v[1] for v in SOLVED.values()),
+            "KRYPTOS tableau": "".join(ALPHABET[i:] + ALPHABET[:i] for i in range(26))}
+    return out
+
+
 def alignment(text=K4, cribs=CRIBS, width=None):
     """The ciphertext with known plaintext under it, so cribs can be read in place."""
     c = L.to_text(L.letters(text))

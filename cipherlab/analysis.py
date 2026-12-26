@@ -137,6 +137,9 @@ def _use_cribs(r, text):
     r.suggestions.append(Suggestion("cribkey", "Keyword vs known plaintext", 0.7,
         "Tries every dictionary word as a repeating key, from every starting letter, with several alphabets. Only the "
         "known letters are checked, so it works on texts far too short for statistics."))
+    r.suggestions.append(Suggestion("cribmodels", "Exact models vs known plaintext", 0.68,
+        "Autokey, running keys from the Kryptos texts, Berlin clock keys, and turned grids or rail fences followed by a "
+        "repeating key. Each is tested exactly against the known letters, so a model that fails is ruled out."))
     r.suggestions.sort(key=lambda x: -x.weight)
 
 

@@ -10,8 +10,20 @@ def main():
     p.add_argument("--port", type=int, default=8017, help="port for --web (default 8017)")
     p.add_argument("--sample", default="caesar", help="sample to open first")
     p.add_argument("--k4", action="store_true", help="print the Kryptos K4 clues and what they prove, then exit")
+    h = p.add_argument_group("long search against K4's clues")
+    h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
+    h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
+    h.add_argument("--widest", type=int, default=12, help="try every column order up to this many columns (default 12; 13 takes all night)")
+    h.add_argument("--texts", help="folder of .txt files to try as running keys, as well as the Kryptos texts")
+    h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
+    h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
     a = p.parse_args()
-    if a.k4:
+    if a.hunt:
+        from . import hunt, kryptos
+
+        texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
+        hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts).run()
+    elif a.k4:
         from .kryptos import sheet
 
         print(sheet())

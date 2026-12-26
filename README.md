@@ -35,6 +35,19 @@ The K4 sample comes with Sanborn's four published clues filled in (EASTNORTHEAST
 The Kryptos tab lists every clue with its date and source, labelled as a clue, a hint or context, plus the solved
 sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been published.
 
+### Long searches
+
+    .venv/bin/python -m cipherlab --hunt --hours 6            # uses every core but one
+    .venv/bin/python -m cipherlab --hunt --texts my-books/    # also try .txt files as running keys
+
+The hunt tests cipher models against K4's clues exactly: for each model it works out the most clue letters any key
+could get right, so a model that falls short is ruled out completely. It covers autokey (any primer length), running
+keys (the Kryptos texts and your own), keys read off the Berlin clock, turned grids and rail fences followed by a
+repeating key, every columnar order up to `--widest` columns (12 by default, both directions, with the key applied
+before or after), then random restarts over 13 to 24 columns until time runs out. Results go to
+`hunt-results/summary.txt`, rewritten as it goes. A full match is only interesting if its "expected by luck" figure
+is well below 1: past about 15 columns, 24 known letters can't single out one arrangement.
+
 Hill, ADFGVX, double transposition, Enigma and
 ciphers that combine homophones with transposition (Zodiac's 340) are not covered.
 
@@ -45,6 +58,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `kernels.py` holds the hot loops, compiled by numba, which release Python's lock so threads use every core
 - `lang.py` scores how much letters look like a language
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
+- `hunt.py` holds the exact searches against known plaintext, and the long run
 - `samples.py` holds the sample ciphertexts
 - `app.py` is the Textual interface
 - `tools/build_models.py` rebuilds the language data (needs `wordfreq`)

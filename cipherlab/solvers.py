@@ -589,9 +589,43 @@ def cribkey(r, lang, hints, stop):
             yield found
 
 
-SOLVERS = {"cribkey": cribkey, "homophonic": homophonic, "playfair": playfair, "plain": plain, "encodings": encoding, "caesar": caesar, "mono": mono, "vigenere": vigenere,
+def cribmodels(r, lang, hints, stop):
+    """Cipher models that known plaintext can test exactly, in seconds: autokey, running keys
+    from the Kryptos texts, the Berlin clock, and transposition with a repeating key."""
+    from . import hunt, kryptos
+
+    cribs, n = hint_cribs(hints), len(r.arr)
+    if not cribs or X.fits(cribs, n) or n < 12:
+        return
+    text, found, tried = L.to_text(r.arr), [], []
+    for name, fn in (("autokey", lambda: hunt.autokey(text, cribs)),
+                     ("running keys from the Kryptos texts", lambda: hunt.running_key(text, cribs, kryptos.running_key_texts())),
+                     ("Berlin clock keys", lambda: hunt.berlin(text, cribs)),
+                     ("turned grids and rail fences with a repeating key", lambda: hunt.named_transpositions(text, cribs))):
+        if stop.is_set():
+            return
+        res = fn()
+        best = max(res, key=lambda f: (f.hits, f.shared), default=None)
+        tried.append(f"{name} (best {best.hits}/{best.known})" if best else name)
+        found += [f for f in res if f.full and f.text]
+    for f in sorted(found, key=lambda f: f.chance)[:5]:
+        arr = L.letters(f.text.replace("?", "X"))
+        c = _cand(r, "cribmodels", f.space.capitalize(), f.model, lang, arr, math.log2(max(f.tried, 2)),
+                  f"Fits every known letter. By luck alone, about {f.chance:.2g} wrong models of this kind would too.",
+                  keep_layout=False)
+        if f.chance > 0.01:
+            c.confidence = min(c.confidence, 0.3)
+            c.caution = "Matches like this are expected by luck in a search this size."
+        yield c
+    if not found:
+        yield Candidate("cribmodels", "None of the exact models", "-", lang, text, text, 0.0, 0.0,
+                        "Ruled out, because no key fits every known letter: " + "; ".join(tried) + ". "
+                        "For longer searches, run python -m cipherlab --hunt.")
+
+
+SOLVERS = {"cribmodels": cribmodels, "cribkey": cribkey, "homophonic": homophonic, "playfair": playfair, "plain": plain, "encodings": encoding, "caesar": caesar, "mono": mono, "vigenere": vigenere,
            "dictionary": dictionary, "columnar": columnar, "rail": rail, "turning": turning, "xor": xor_solver}
-TITLES = {"cribkey": "Keyword vs known plaintext", "turning": "Turned grid", "playfair": "Playfair", "homophonic": "Homophonic substitution", "plain": "Already readable", "encodings": "Undo encodings", "caesar": "Caesar / affine", "mono": "Simple substitution",
+TITLES = {"cribmodels": "Exact models vs known plaintext", "cribkey": "Keyword vs known plaintext", "turning": "Turned grid", "playfair": "Playfair", "homophonic": "Homophonic substitution", "plain": "Already readable", "encodings": "Undo encodings", "caesar": "Caesar / affine", "mono": "Simple substitution",
           "vigenere": "Vigenère family", "dictionary": "Vigenère dictionary", "columnar": "Columnar transposition",
           "rail": "Rail fence", "xor": "Repeating-key XOR"}
 
@@ -601,7 +635,7 @@ def jobs_for(solvers, only_lang=None):
     for s in solvers:
         if s == "encodings":
             langs = ["en"]
-        elif s in ("dictionary", "cribkey"):
+        elif s in ("dictionary", "cribkey", "cribmodels"):
             langs = [only_lang or "en"]  # the word list is mostly English
         else:
             langs = [only_lang] if only_lang else L.LANGS
