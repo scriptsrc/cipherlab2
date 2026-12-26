@@ -346,3 +346,30 @@ def try_turns(c, q, widest):
                     if s > best + 1e-9:
                         best, found = s, (w1, d1, w2, d2)
     return best, found
+
+
+@fast
+def crib_words(cp, cc, cv, flat, starts, mode, hits, offset):
+    """For each keyword, at its best starting offset, count crib letters it gets right.
+
+    cp: crib positions; cc, cv: cipher and plain letters there, as alphabet positions.
+    mode 0 Vigenère (p = c - k), 1 Beaufort (p = k - c), 2 variant Beaufort (p = c + k).
+    Only crib positions are decrypted, so millions of keys cost very little."""
+    for w in range(len(starts) - 1):
+        a, m = starts[w], starts[w + 1] - starts[w]
+        top, at = -1, 0
+        for o in range(m):
+            h = 0
+            for i in range(len(cp)):
+                k = flat[a + (cp[i] + o) % m]
+                if mode == 0:
+                    p = (cc[i] - k) % 26
+                elif mode == 1:
+                    p = (k - cc[i]) % 26
+                else:
+                    p = (cc[i] + k) % 26
+                if p == cv[i]:
+                    h += 1
+            if h > top:
+                top, at = h, o
+        hits[w], offset[w] = top, at

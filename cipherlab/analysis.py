@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import encodings, lang as L
+from . import cribs as X, encodings, lang as L
 
 RANDOM_IC = 1 / 26
 
@@ -41,6 +41,8 @@ class Report:
     shifted: tuple = ("en", 0, 0.0)  # language, Caesar shift, similarity
     facts: list = field(default_factory=list)
     suggestions: list = field(default_factory=list)
+    cribs: list = field(default_factory=list)  # known plaintext that fits this text
+    crib_facts: list = field(default_factory=list)  # what the cribs prove, or why they can't be used
 
 
 def ic(a):
@@ -106,7 +108,39 @@ def tokenize(raw):
     return np.array([number[s] for s in items], np.int64), names
 
 
-def analyze(raw: str, only_lang=None) -> Report:
+def analyze(raw: str, only_lang=None, cribs="") -> Report:
+    r = _analyze(raw, only_lang)
+    if cribs.strip():
+        _use_cribs(r, cribs)
+    return r
+
+
+def _use_cribs(r, text):
+    try:
+        found = X.parse(text)
+    except ValueError as e:
+        r.crib_facts.append(str(e))
+        return
+    if r.tokens is not None or r.layers or r.symbols:
+        r.crib_facts.append("Known plaintext is only used on texts written in the letters A–Z.")
+        return
+    problems = X.fits(found, len(r.arr))
+    if problems:
+        r.crib_facts += problems
+        return
+    r.cribs, r.crib_facts = found, X.analyse(r.arr, found)
+    if X.transposition_shortfall(r.arr, found):
+        for s in r.suggestions:
+            if s.solver in ("columnar", "rail", "turning"):
+                s.weight = min(s.weight, 0.02)
+                s.why = "Ruled out: the known plaintext needs letters the ciphertext doesn't have, and a transposition only moves letters."
+    r.suggestions.append(Suggestion("cribkey", "Keyword vs known plaintext", 0.7,
+        "Tries every dictionary word as a repeating key, from every starting letter, with several alphabets. Only the "
+        "known letters are checked, so it works on texts far too short for statistics."))
+    r.suggestions.sort(key=lambda x: -x.weight)
+
+
+def _analyze(raw: str, only_lang=None) -> Report:
     raw = raw.strip()
     r = Report(raw, L.fold(raw), L.letters(raw))
     r.layers = encodings.peel(raw)

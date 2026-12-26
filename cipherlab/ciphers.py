@@ -20,12 +20,13 @@ def keyed_alphabet(word):
     return "".join(dict.fromkeys([c for c in fold(word) if "A" <= c <= "Z"] + [chr(65 + i) for i in range(26)]))
 
 
-def vigenere(text, key, alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ", beaufort=False):
+def vigenere(text, key, alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ", beaufort=False, decrypt=False):
+    """Beaufort undoes itself, so decrypt only matters for Vigenère."""
     out, i = [], 0
     for c in fold(text):
         if "A" <= c <= "Z":
             k, p = alphabet.index(key[i % len(key)]), alphabet.index(c)
-            c = alphabet[(k - p if beaufort else p + k) % 26]
+            c = alphabet[(k - p if beaufort else p - k if decrypt else p + k) % 26]
             i += 1
         out.append(c)
     return "".join(out)
