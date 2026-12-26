@@ -113,6 +113,7 @@ async def test_hunt_tab_follows_a_run_folder(tmp_path):
     app = CipherLab("k4")
     app.HUNT_ROOT = str(tmp_path)
     async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)  # let the first analysis finish before the app closes
         app.query_one(TabbedContent).active = "hunt"
         await wait(pilot, lambda: "THISISTHEANSWER" in str(app.query_one("#huntview").render()))
         assert app.query_one("#huntdir").value == str(tmp_path / "hunt-a")

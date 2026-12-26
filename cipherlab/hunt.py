@@ -75,7 +75,7 @@ class Setup:
 
     @property
     def aname(self):
-        return "KRYPTOS alphabet" if self.alphabet else "ordinary alphabet"
+        return f"{self.alphabet} alphabet" if self.alphabet else "ordinary alphabet"
 
     def letters(self, idx):
         return L.to_text(self.alpha[np.asarray(idx) % 26])
@@ -405,12 +405,13 @@ class Hunt:
     HEARTBEAT = 10
 
     def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
-                 narrowest_exhaustive=2):
+                 narrowest_exhaustive=2, clock=None):
         self.text, self.cribs, self.out = text, cribs, Path(out_dir)
         self.deadline = time.time() + hours * 3600
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
         self.widest, self.texts, self.log = widest_exhaustive, texts or {}, log
         self.narrowest = narrowest_exhaustive
+        self.clock = clock  # path to a World Clock city file, or None
         self.lock = threading.Lock()
         self.best: dict[str, Finding] = {}
         self.full: list[Finding] = []
@@ -490,7 +491,8 @@ class Hunt:
         for name, fn in (("autokey", lambda: autokey(self.text, self.cribs)),
                          ("running key", lambda: running_key(self.text, self.cribs, self.texts)),
                          ("Berlin clock", lambda: berlin(self.text, self.cribs)),
-                         ("turned grids, rail fences", lambda: named_transpositions(self.text, self.cribs))):
+                         ("turned grids, rail fences", lambda: named_transpositions(self.text, self.cribs)),
+                         *((("World Clock", self._world_clock),) if self.clock else ())):
             t = time.time()
             res = fn()
             for f in res:
@@ -498,6 +500,11 @@ class Hunt:
             self.progress[name] = f"done in {time.time() - t:.0f} s, {sum(f.full for f in res)} full matches"
             self.log(f"{name}: done, best {max((f.hits for f in res), default=0)}/{len(X.letters_at(self.cribs))}")
         self.write_summary()
+
+    def _world_clock(self):
+        from . import worldclock
+
+        return worldclock.search(self.text, self.cribs, worldclock.load(self.clock))
 
     def exhaustive(self):
         self.phase = "every column order"

@@ -10,6 +10,9 @@ def main():
     p.add_argument("--port", type=int, default=8017, help="port for --web (default 8017)")
     p.add_argument("--sample", default="caesar", help="sample to open first")
     p.add_argument("--k4", action="store_true", help="print the Kryptos K4 clues and what they prove, then exit")
+    p.add_argument("--world-clock", metavar="FILE",
+                   help="test K4 against keys from the World Clock's cities, listed in FILE (see world-clock-cities.txt); "
+                        "with --hunt, include them in the hunt")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
@@ -24,7 +27,11 @@ def main():
 
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
         hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts,
-                  narrowest_exhaustive=a.narrowest).run()
+                  narrowest_exhaustive=a.narrowest, clock=a.world_clock).run()
+    elif a.world_clock:
+        from . import kryptos, worldclock
+
+        print(worldclock.report(kryptos.K4, kryptos.CRIBS, worldclock.load(a.world_clock)))
     elif a.k4:
         from .kryptos import sheet
 

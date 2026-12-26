@@ -1,0 +1,42 @@
+# Cities on the World Clock (Weltzeituhr) at Alexanderplatz, one line per face.
+#
+# Fill these in from photos of the clock, exactly as engraved (German spellings,
+# e.g. MOSKAU). Separate names with commas, top of the face first. Digits such as
+# "+30" for half-hour zones are ignored, so copy them or leave them out.
+# Faces are taken to run round the drum in the order listed here; if the clock's
+# own order differs, reorder the lines to match it.
+#
+# Mark the face that points east-northeast (bearing 67.5 degrees), if you can tell
+# from the photos or the compass rose in the pavement, for example:
+# ENE: +3
+#
+# Then run:  .venv/bin/python -m cipherlab --world-clock world-clock-cities.txt
+#
+# Note: the clock was updated in late 1997 (Leningrad became Sankt Petersburg,
+# Alma Ata became Almaty, about 20 cities were added). K4 was made in 1990, so the
+# 1969 names may matter more than today's.
+
+-11:
+-10:
+-9:
+-8:
+-7:
+-6:
+-5:
+-4:
+-3:
+-2:
+-1:
++0:
++1:
++2:
++3:
++4:
++5:
++6:
++7:
++8:
++9:
++10:
++11:
++12:

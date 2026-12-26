@@ -35,6 +35,19 @@ The K4 sample comes with Sanborn's four published clues filled in (EASTNORTHEAST
 The Kryptos tab lists every clue with its date and source, labelled as a clue, a hint or context, plus the solved
 sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been published.
 
+### The World Clock
+
+Sanborn's 2025 letter says BERLINCLOCK means the World Clock at Alexanderplatz: a drum of 24 faces, one per time
+zone, engraved with city names. No source this project could read lists the cities, so they go in
+`world-clock-cities.txt` (one line per face, with an optional `ENE:` line naming the face that points east-northeast).
+
+    .venv/bin/python -m cipherlab --world-clock world-clock-cities.txt
+
+It tests the names read round the drum as a running key (from every letter, from each face, and from the
+east-northeast face), each name as a repeating key and as an alphabet keyword, and 24 columns, one per face, read
+from each face in turn. Any key that repeats every 24 letters, one letter per face, is already ruled out. Add
+`--world-clock FILE` to `--hunt` to include these in a long run.
+
 ### Long searches
 
     .venv/bin/python -m cipherlab --hunt --hours 6            # uses every core but one
@@ -68,6 +81,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
 - `hunt.py` holds the exact searches against known plaintext, and the long run
 - `huntview.py` reads a hunt's output folder for the Hunt tab
+- `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
 - `app.py` is the Textual interface
 - `tools/build_models.py` rebuilds the language data (needs `wordfreq`)
