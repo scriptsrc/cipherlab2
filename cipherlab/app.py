@@ -12,7 +12,7 @@ from textual.widgets import (Button, DataTable, Footer, Input, Label, ProgressBa
                              TabbedContent, TabPane, TextArea)
 from textual.widgets.selection_list import Selection
 
-from . import analysis, cribs as X, kryptos, lang as L, samples, solvers
+from . import analysis, cribs as X, huntview, kryptos, lang as L, samples, solvers
 
 THEMES = [
     Theme("cipher-dark", dark=True, primary="#3987e5", secondary="#7d8794", accent="#3987e5", foreground="#e6e8eb",
@@ -96,6 +96,11 @@ class CipherLab(App):
     #table { height: auto; max-height: 14; background: $background; scrollbar-size-horizontal: 0; }
     .-narrow #table { max-height: 5; }
     #answer { height: 1fr; margin: 1 0; padding: 0 1; border-left: outer $primary; }
+    #hunthead { margin-bottom: 1; }
+    #huntlabel { width: auto; padding: 1 1 0 0; }
+    #huntdir { width: 1fr; max-width: 50; }
+    .-narrow #huntlabel { display: none; }
+    .-narrow #hunthead { margin-bottom: 0; }
     """
 
     def __init__(self, sample="caesar"):
@@ -156,6 +161,12 @@ class CipherLab(App):
                     with TabPane("4 Kryptos", id="kryptos"):
                         with VerticalScroll():
                             yield Static(id="clues")
+                    with TabPane("5 Hunt", id="hunt"):
+                        with Horizontal(classes="row", id="hunthead"):
+                            yield Label("Long search to follow", classes="sub", id="huntlabel")
+                            yield Select([], prompt="No hunt output found", id="huntdir", allow_blank=True)
+                        with VerticalScroll(id="huntscroll"):
+                            yield Static(id="huntview")
         yield Footer()
 
     def on_mount(self):
@@ -166,6 +177,7 @@ class CipherLab(App):
         self.query_one("#clues").update(clue_sheet())
         self.query_one("#progress").display = False
         self.set_interval(0.2, self.refresh_results)
+        self.set_interval(2, self.refresh_hunt)
         self.theme_changed_signal.subscribe(self, lambda _: self.draw())
         self.warm_up()
 
@@ -470,6 +482,40 @@ class CipherLab(App):
     def action_halt(self):
         if self.running:
             self.stop.set()
+
+    HUNT_ROOT = "."
+
+    @on(TabbedContent.TabActivated, "#tabs")
+    def tab_changed(self, e):
+        if e.pane.id == "hunt":
+            self.refresh_hunt()
+
+    @on(Select.Changed, "#huntdir")
+    def hunt_picked(self, e):
+        self.refresh_hunt()
+
+    def refresh_hunt(self):
+        """Redraw the Hunt tab from the chosen folder's status, while the tab is showing."""
+        if self.query_one("#tabs", TabbedContent).active != "hunt":
+            return
+        pick = self.query_one("#huntdir", Select)
+        try:
+            runs = [str(d) for d in huntview.find_runs(self.HUNT_ROOT)]
+        except OSError:
+            runs = []
+        if [str(o) for o in getattr(self, "_hunt_runs", [])] != runs:
+            self._hunt_runs = runs
+            chosen = pick.value if pick.value in runs else (runs[0] if runs else Select.BLANK)
+            with pick.prevent(Select.Changed):
+                pick.set_options([(r, r) for r in runs])
+                pick.value = chosen
+        view = self.query_one("#huntview", Static)
+        if pick.value is Select.BLANK or not runs:
+            view.update(huntview.none_found(self.HUNT_ROOT))
+            return
+        v = self.theme_variables
+        ink = {"success": v["success"], "warning": v["warning"], "primary": v["primary"], "muted": "dim"}
+        view.update(huntview.render(huntview.read(pick.value), pick.value, ink=ink))
 
 
 def clue_sheet():

@@ -453,10 +453,11 @@ def _columnar_dest(order, n, cp, start, dest, inv):
 
 
 @fast
-def columnar_sweep(w, first, n, ca, cp, cv, longest, least, keep, found, nfound, inv):
+def columnar_sweep(w, first, n, ca, cp, cv, longest, least, keep, found, nfound, inv, ticks):
     """Every column order of width w that reads column `first` first, scored exactly
     against the cribs. Rows of found: hits, order, fam, m, then the column order.
-    Returns the best hits seen."""
+    ticks[0] counts orders tried, for other threads to read as progress, and
+    ticks[1] is the best so far. Returns the best hits seen."""
     rest = np.empty(w - 1, np.int64)
     t = 0
     for x in range(w):
@@ -491,6 +492,8 @@ def columnar_sweep(w, first, n, ca, cp, cv, longest, least, keep, found, nfound,
                         for x in range(w):
                             row[4 + x] = order[x]
                         nfound[0] += 1
+        ticks[0] += 1
+        ticks[1] = overall
         # Heap's algorithm: next arrangement of `rest`
         while True:
             if i >= k:

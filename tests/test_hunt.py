@@ -117,5 +117,5 @@ def test_hunt_resumes_columnar_parts_from_its_ledger(tmp_path):
     again = H.Hunt(kryptos.K4, kryptos.CRIBS, tmp_path, workers=2, widest_exhaustive=5, narrowest_exhaustive=4, log=said.append)
     again.exhaustive()
     assert any("Skipping 16" in m for m in said)
-    assert "columnar 4 (ordinary alphabet)" not in again.progress  # width 4 was not rerun
+    assert again.progress["columnar 4 (ordinary alphabet)"] == "8/8 parts, finished by an earlier run"  # not rerun
     assert again.progress["columnar 5 (ordinary alphabet)"].startswith("10/10")

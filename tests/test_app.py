@@ -103,3 +103,16 @@ async def test_k4_fills_in_clues_and_kryptos_tab():
         await attack(app, pilot)
         assert all(c.cribs and c.cribs[1] == 24 for _, c in app.shown)
         assert all(c.verdict != "Solved" for _, c in app.shown)
+
+
+async def test_hunt_tab_follows_a_run_folder(tmp_path):
+    from tests.test_huntview import SUMMARY
+
+    (tmp_path / "hunt-a").mkdir()
+    (tmp_path / "hunt-a" / "summary.txt").write_text(SUMMARY)
+    app = CipherLab("k4")
+    app.HUNT_ROOT = str(tmp_path)
+    async with app.run_test(size=(130, 45)) as pilot:
+        app.query_one(TabbedContent).active = "hunt"
+        await wait(pilot, lambda: "THISISTHEANSWER" in str(app.query_one("#huntview").render()))
+        assert app.query_one("#huntdir").value == str(tmp_path / "hunt-a")

@@ -332,11 +332,15 @@ def named_transpositions(text, cribs):
     return out
 
 
-def columnar_exhaustive(st, w, first, inv=False, keep=None, cap=20000):
-    """All column orders of width w that start with column `first`. Returns (best hits, full matches)."""
+def columnar_exhaustive(st, w, first, inv=False, keep=None, cap=20000, ticks=None):
+    """All column orders of width w that start with column `first`. Returns (best hits, full matches).
+
+    ticks, if given, is a 2-element int64 array the search updates as it goes: orders tried, best so far.
+    There are (w - 1)! orders in a part."""
     keep = keep or len(st.cp)
     found, nfound = np.zeros((cap, 4 + w), np.int64), np.zeros(1, np.int64)
-    best = K.columnar_sweep(w, first, st.n, st.ca, st.cp, st.cv, LONGEST, LEAST, keep, found, nfound, inv)
+    ticks = np.zeros(2, np.int64) if ticks is None else ticks
+    best = K.columnar_sweep(w, first, st.n, st.ca, st.cp, st.cv, LONGEST, LEAST, keep, found, nfound, inv, ticks)
     return int(best), found[: nfound[0]]
 
 
@@ -394,8 +398,11 @@ def polish_columnar(st, w, order, o, f, m, inv, rounds=4):
 class Hunt:
     """Runs every space, quick ones first, then the long columnar searches until time is up.
 
-    Writes findings.jsonl (every full match and each space's best) and summary.txt
-    to out_dir, and rewrites the summary as it goes, so it can be read at any time."""
+    Writes findings.jsonl (every full match and each space's best), summary.txt for
+    people and status.json for the app's Hunt tab to out_dir. Both are rewritten as it
+    goes, and status.json at least every HEARTBEAT seconds, so they can be read at any time."""
+
+    HEARTBEAT = 10
 
     def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
                  narrowest_exhaustive=2):
@@ -408,6 +415,10 @@ class Hunt:
         self.best: dict[str, Finding] = {}
         self.full: list[Finding] = []
         self.progress: dict[str, str] = {}
+        self.widths: dict[str, dict] = {}  # every-order search, by width and alphabet
+        self.running: dict[int, dict] = {}  # every-order parts in progress, with live counters
+        self.random: dict | None = None
+        self.phase, self.finished = "quick searches", False
         self.out.mkdir(parents=True, exist_ok=True)
         self.began = time.time()
 
@@ -444,6 +455,36 @@ class Hunt:
                 lines.append(f"  {k}: " + f.line())
             lines += ["", "Progress:"] + [f"  {k}: {v}" for k, v in self.progress.items()]
             (self.out / "summary.txt").write_text("\n".join(lines) + "\n")
+            self._write_status(strong)
+
+    def _write_status(self, strong):
+        """status.json: the same facts as summary.txt, structured, plus live progress of running parts."""
+        now = time.time()
+        known = len(X.letters_at(self.cribs))
+        running = []
+        for r in self.running.values():
+            tried, best = (int(x) for x in r["ticks"])
+            running.append({"name": r["name"], "width": r["width"], "began": r["began"],
+                            "fraction": min(1.0, tried / r["total"]), "best": best})
+        status = {
+            "version": 1, "pid": os.getpid(), "began": self.began, "deadline": self.deadline, "updated": now,
+            "workers": self.workers, "known": known, "phase": self.phase, "finished": self.finished,
+            "strong": [{"line": f.line(), "text": f.text, "chance": f.chance, "fit": f.fit} for f in strong[:50]],
+            "luck": sum(f.chance >= 1 for f in self.full),
+            "best": [{"space": k, "line": f.line(), "hits": f.hits, "known": f.known, "full": f.full,
+                      "chance": None if math.isinf(f.chance) else f.chance} for k, f in sorted(self.best.items())],
+            "widths": sorted(self.widths.values(), key=lambda w: (w["width"], w["alphabet"])),
+            "running": sorted(running, key=lambda r: r["began"]),
+            "random": self.random,
+            "notes": {k: v for k, v in self.progress.items() if not k.startswith("columnar")},
+        }
+        tmp = self.out / "status.json.tmp"
+        tmp.write_text(json.dumps(status, indent=1))
+        tmp.replace(self.out / "status.json")  # readers never see a half-written file
+
+    def _heartbeat(self, stop):
+        while not stop.wait(self.HEARTBEAT):
+            self.write_summary()
 
     def quick(self):
         for name, fn in (("autokey", lambda: autokey(self.text, self.cribs)),
@@ -459,6 +500,7 @@ class Hunt:
         self.write_summary()
 
     def exhaustive(self):
+        self.phase = "every column order"
         sts = setups(self.text, self.cribs)
         jobs = [(st, w, first, inv) for w in range(self.narrowest, self.widest + 1) for first in range(w)
                 for st in sts for inv in (False, True)]
@@ -470,27 +512,43 @@ class Hunt:
         jobs = [j for j in jobs if part_name(*j) not in finished]
         if before > len(jobs):
             self.log(f"Skipping {before - len(jobs)} columnar parts finished by an earlier run (see {ledger}).")
-        done = {}
-        for line in finished:  # count parts an earlier run finished, so progress reads n of 2w
-            if line:
-                w, _, aname, _ = line.split("|")
-                done[f"columnar {w} ({aname})"] = done.get(f"columnar {w} ({aname})", 0) + 1
+        for w in range(self.narrowest, self.widest + 1):
+            for st in sts:
+                self.widths[f"columnar {w} ({st.aname})"] = {
+                    "name": f"columnar {w} ({st.aname})", "width": w, "alphabet": st.aname,
+                    "done": sum(line.startswith(f"{w}|") and f"|{st.aname}|" in line for line in finished),
+                    "total": 2 * w, "best": None, "part_seconds": []}
+        for key, wd in self.widths.items():  # parts an earlier run finished, so progress reads n of 2w
+            if wd["done"]:
+                self.progress[key] = f"{wd['done']}/{wd['total']} parts, finished by an earlier run"
+        ids = iter(range(1 << 62))
 
         def run(job):
             st, w, first, inv = job
             if self.time_left() < 0:
                 return
             t = time.time()
-            best, rows = columnar_exhaustive(st, w, first, inv)
+            key = f"columnar {w} ({st.aname})"
+            me, ticks = next(ids), np.zeros(2, np.int64)
+            with self.lock:
+                self.running[me] = {"name": key, "width": w, "began": t, "ticks": ticks,
+                                    "total": math.factorial(w - 1)}
+            try:
+                best, rows = columnar_exhaustive(st, w, first, inv, ticks=ticks)
+            finally:
+                with self.lock:
+                    del self.running[me]
             tried = float(math.factorial(w) * 12 * LONGEST)
             for r in rows:
                 self.record(columnar_finding(st, w, r, tried, inv))
-            key = f"columnar {w} ({st.aname})"
             with self.lock:
                 with open(ledger, "a") as fh:
                     fh.write(part_name(st, w, first, inv) + "\n")
-                done[key] = done.get(key, 0) + 1
-                self.progress[key] = f"{done[key]}/{2 * w} parts, best {best}/{len(st.cp)}, last part {time.time() - t:.0f} s"
+                wd = self.widths[key]
+                wd["done"] += 1
+                wd["best"] = max(best, wd["best"] or 0)
+                wd["part_seconds"].append(round(time.time() - t, 1))
+                self.progress[key] = f"{wd['done']}/{wd['total']} parts, best {wd['best']}/{len(st.cp)}, last part {time.time() - t:.0f} s"
                 b = self.best.get(f"columnar exhaustive ({st.aname})")
                 if b is None or best > b.hits:
                     self.best[f"columnar exhaustive ({st.aname})"] = Finding(
@@ -503,11 +561,13 @@ class Hunt:
     def anneal(self, widths=range(13, 25), steps=300_000):
         """Random restarts over wider columnar grids until the deadline, every combination
         of width, direction, alphabet, order, family and period in turn."""
+        self.phase = "random search of wider grids"
         sts = setups(self.text, self.cribs)
         combos = [(st, w, inv, o, f, m) for w in widths for st in sts for inv in (False, True) for o in range(2)
                   for f in range(3) for m in range(1, LONGEST + 1)]
         combos = [c for c in combos if c[3] == 1 or shared_letters(c[0], columnar_src(np.arange(c[1]), c[0].n, c[2]), 0, c[5]) >= LEAST]
         nxt, runs = [0], [0]
+        self.random = {"runs": 0, "combinations": len(combos), "narrowest": widths.start, "widest": widths.stop - 1}
 
         def worker(seed):
             K.seed(seed)
@@ -522,6 +582,7 @@ class Hunt:
                 sh = shared_letters(st, src, o, m)
                 with self.lock:
                     runs[0] += 1
+                    self.random["runs"] = runs[0]
                     self.progress["columnar random search"] = (f"{runs[0]:,} runs, each of {len(combos):,} combinations tried "
                                                                f"{runs[0] // len(combos)} times, widths {widths.start}-{widths.stop - 1}")
                 if sh < LEAST:
@@ -537,12 +598,18 @@ class Hunt:
 
     def run(self):
         self.log(f"Writing to {self.out}. Using {self.workers} threads until {time.ctime(self.deadline)}.")
-        self.quick()
-        if self.time_left() > 0:
-            self.exhaustive()
-        if self.time_left() > 0:
-            self.anneal()
-        self.write_summary()
+        stop = threading.Event()
+        threading.Thread(target=self._heartbeat, args=(stop,), daemon=True).start()
+        try:
+            self.quick()
+            if self.time_left() > 0:
+                self.exhaustive()
+            if self.time_left() > 0:
+                self.anneal()
+        finally:
+            stop.set()
+            self.phase, self.finished = "finished", True
+            self.write_summary()
         self.log(f"Finished. {len(self.full)} full matches, {sum(f.chance < 1 for f in self.full)} unlikely to be luck. "
                  f"See {self.out / 'summary.txt'}.")
         return self

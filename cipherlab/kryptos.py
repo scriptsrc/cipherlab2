@@ -33,13 +33,18 @@ CLUES = (
          "Sanborn (The New York Times)."),
     Clue("Nov 2014", "hint", "\"You'd better delve into that particular clock.\" Also: \"There are several really interesting "
          "clocks in Berlin.\" Usually read as the Mengenlehreuhr (the set-theory clock, which tells time with lit blocks) "
-         "or the Weltzeituhr (the World Clock at Alexanderplatz).", "Sanborn, interviews after the 2014 clue."),
+         "or the Weltzeituhr (the World Clock at Alexanderplatz). His 2025 letter settled it: the World Clock.",
+         "Sanborn, interviews after the 2014 clue."),
     Clue("Jan 2020", "crib", "Positions 26–34, QQPRNGKSS, decrypt to NORTHEAST.", "Sanborn (The New York Times)."),
     Clue("Aug 2020", "crib", "Positions 22–25, FLRV, decrypt to EAST, so 22–34 read EASTNORTHEAST. Some solvers suspect "
          "Sanborn confirmed this one without meaning to give it away, but it is confirmed.", "Sanborn, via his assistant."),
     Clue("Nov 2025", "hint", "Two events in Sanborn's life shaped K4: his 1986 trip to Egypt and the fall of the Berlin "
          "Wall in 1989. (K3 is Howard Carter's account of opening Tutankhamun's tomb.)",
          "Sanborn's open letter, released around the auction of his archive."),
+    Clue("Nov 2025", "hint", "The BERLINCLOCK in the earlier clues refers to the World Clock in Berlin: the Weltzeituhr "
+         "at Alexanderplatz (1969), a 24-sided drum naming cities in each time zone, with a ring of hours turning inside "
+         "it. Not the Mengenlehreuhr, the set-theory clock many solvers had assumed.",
+         "Sanborn's open letter, as reported by Scientific American, Nov 12 2025."),
     Clue("Nov 2025", "hint", "There is a K5: another 97-character message using a similar system, to be released once "
          "K4 has been solved by cryptanalysis.", "Sanborn's open letter."),
     Clue("Sep 2025", "context", "Writers Jarett Kobek and Richard Byrne found K4's plaintext among Sanborn's papers at the "

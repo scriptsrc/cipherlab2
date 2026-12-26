@@ -52,6 +52,10 @@ is well below 1: past about 15 columns, 24 known letters can't single out one ar
 Each finished part of the every-order search is listed in `parts-done.txt` in the output folder. Run the same command
 again after an interruption and it skips those parts. The 13-column search takes most of a day on 10 cores.
 
+To follow a hunt, open the app's **Hunt** tab (tab 5). It finds output folders in the current directory and shows,
+every 2 seconds: whether the run is still going, any full match luck can't explain, each width of the every-order
+search with progress inside the parts still running, a rough time left, and the best result in each space.
+
 Hill, ADFGVX, double transposition, Enigma and
 ciphers that combine homophones with transposition (Zodiac's 340) are not covered.
 
@@ -63,6 +67,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `lang.py` scores how much letters look like a language
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
 - `hunt.py` holds the exact searches against known plaintext, and the long run
+- `huntview.py` reads a hunt's output folder for the Hunt tab
 - `samples.py` holds the sample ciphertexts
 - `app.py` is the Textual interface
 - `tools/build_models.py` rebuilds the language data (needs `wordfreq`)
