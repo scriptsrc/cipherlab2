@@ -35,6 +35,22 @@ The K4 sample comes with Sanborn's four published clues filled in (EASTNORTHEAST
 The Kryptos tab lists every clue with its date and source, labelled as a clue, a hint or context, plus the solved
 sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been published.
 
+### Crib checks
+
+    .venv/bin/python -m cipherlab --crib-checks
+
+In case a clue is wrong: Sanborn made spelling mistakes in K1–K3, and K2's ciphertext was missing a letter. This reruns the fast exact searches (dictionary words, autokey, running keys, Berlin clock lamps, turned grids and rail fences, theme words, the World Clock) with 35 crib sets: each crib alone, each crib shifted one or two places, and each of the 24 known letters left out in turn. A full match with one letter left out is a near miss with that letter wrong. 'Expected by luck' is multiplied by the number of crib sets tried, so a hit here is still judged fairly. It takes about 10 minutes; the hunt runs it too.
+
+### The keyword lists
+
+`cipherlab/data/keywords.txt.gz` holds 297,000 words from word-frequency data, used by every keyword attack. The known-plaintext searches also read `keywords_extra.txt.gz`: 440,000 rarer words, names and phrases run together (up to 48 letters) from Grady Ward's public-domain Moby word lists, plus a few rare words near Kryptos's themes (ANALEMMA, GNOMON, LOXODROME…). Rebuild it with `python tools/build_extra_keywords.py FOLDER`, where FOLDER holds Moby's single, compound, crosswd, names and places files from Project Gutenberg ebook #3201.
+
+### Berlin Wall and Moscow keywords
+
+    .venv/bin/python -m cipherlab --themes
+
+Tries 87 words and phrases from K4's stated theme (the fall of the Berlin Wall in 1989) and from Moscow, which lies east-northeast of the clock: CHECKPOINTCHARLIE, IRONCURTAIN, GLASNOST, MOSCOWRULES and the like, in English, German and Russian forms. Each is tried as a repeating key, as the keyword of a mixed alphabet, and as the keyword of a columnar transposition followed by a repeating key. Long keywords matter most there: a random search over 13 or more columns can't tell an answer from luck, but a named keyword is one guess. Edit the list in `cipherlab/themes.py`. The hunt and the app's known-plaintext attack include it.
+
 ### The World Clock
 
 Sanborn's 2025 letter says BERLINCLOCK means the World Clock at Alexanderplatz: a drum of 24 faces, one per time

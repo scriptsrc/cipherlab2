@@ -144,8 +144,12 @@ def keywords(clock):
 
 
 def repeating_keywords(text, cribs, clock):
-    """Each name as a repeating key, from any starting letter of the key."""
-    words = keywords(clock)
+    return repeating_words(text, cribs, keywords(clock), SPACE)
+
+
+def repeating_words(text, cribs, words, space):
+    """Each word (word -> label) as a repeating key, from any starting letter of the key, in the
+    ordinary, KRYPTOS and word-keyed alphabets."""
     out = []
     tried = float(sum(len(w) for w in words) * 3 * 3)
     for alpha_name in ["", "KRYPTOS", "own"]:
@@ -157,8 +161,8 @@ def repeating_keywords(text, cribs, clock):
                 need = np.array([K.need_key(st.ca[p], v, fam) for p, v in zip(st.cp, st.cv)])
                 for phase in range(len(kw)):
                     h = int((kw[(st.cp + phase) % len(kw)] == need).sum())
-                    shared = len(st.cp) - len({int(p + phase) % len(kw) for p in st.cp})
-                    f = Finding(SPACE, f"repeating key {label} ({w}), starting at its letter {phase + 1}, {FAMS[fam]}, "
+                    shared = len(st.cp)  # the word fixes every key letter, so each crib letter must agree by luck
+                    f = Finding(space, f"repeating key {label} ({w}), starting at its letter {phase + 1}, {FAMS[fam]}, "
                                        f"{st.aname}", h, len(st.cp), shared, tried,
                                 params={"model": "keyword", "key": w, "phase": phase, "fam": fam, "alphabet": st.alphabet})
                     if f.full:
@@ -173,8 +177,11 @@ def repeating_keywords(text, cribs, clock):
 
 
 def keyed_alphabets(text, cribs, clock):
-    """Each name as an alphabet keyword, with any repeating key: which key lengths the cribs allow."""
-    words = keywords(clock)
+    return alphabet_words(text, cribs, keywords(clock), SPACE)
+
+
+def alphabet_words(text, cribs, words, space):
+    """Each word as an alphabet keyword, with any repeating key: which key lengths the cribs allow."""
     known = X.letters_at(cribs)
     blind = set(X.untestable_periods(known, LONGEST))
     c = L.letters(text)
@@ -188,7 +195,7 @@ def keyed_alphabets(text, cribs, clock):
                     continue
                 shared = len(key) - len({p % m for p in key})
                 hits = len(key) - X.period_conflicts(key, m)
-                f = Finding(SPACE, f"alphabet keyed by {label} ({w}), {FAMS[fam_i]} key of length {m}", hits, len(key),
+                f = Finding(space, f"alphabet keyed by {label} ({w}), {FAMS[fam_i]} key of length {m}", hits, len(key),
                             shared, tried * (LONGEST - len(blind)),
                             params={"model": "alphabet", "alphabet": w, "fam": fam_i, "period": m})
                 if f.full:

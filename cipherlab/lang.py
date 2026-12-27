@@ -57,6 +57,14 @@ def keywords() -> list:
         return f.read().upper().split("\n")
 
 
+@lru_cache(None)
+def keywords_extra() -> list:
+    """Rarer words, names and phrases run together (from the public-domain Moby lists), for the
+    known-plaintext searches only: see tools/build_extra_keywords.py."""
+    with gzip.open(DATA / "keywords_extra.txt.gz", "rt") as f:
+        return f.read().upper().split("\n")
+
+
 def segment(arr, lang, limit=1500):
     """Put spaces back between words. Returns (text, share of letters in known words of 3+)."""
     s = to_text(arr[:limit]).lower()

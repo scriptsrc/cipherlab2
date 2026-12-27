@@ -163,6 +163,37 @@ def running_key(text, cribs, texts: dict):
     return out
 
 
+# ---- dictionary words as repeating keys ----------------------------------------
+
+
+def dictionary_keys(text, cribs, words=None):
+    """Every dictionary word, rare ones included, as a repeating key from each of its letters.
+
+    The key is fixed by the word, so every crib letter has to agree by luck: a full match
+    is very unlikely to be chance, and so is a near miss."""
+    words = words or [w for w in L.keywords() + L.keywords_extra() if 3 <= len(w) <= len(L.letters(text))]
+    lengths = np.array([len(w) for w in words], np.int64)
+    starts = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
+    raw = np.frombuffer("".join(words).encode(), np.uint8).astype(np.int64) - 65
+    tried = float(lengths.sum() * len(ALPHABETS) * 3)
+    out = []
+    for st in setups(text, cribs):
+        flat = st.pos[raw]
+        for fam in range(3):
+            hits, offs = np.empty(len(words), np.int64), np.empty(len(words), np.int64)
+            K.crib_words(st.cp, st.ca[st.cp], st.cv, flat, starts, fam, hits, offs)
+            top = int(hits.max())
+            for w in np.nonzero((hits == len(st.cp)) | (hits == top))[0][:20]:
+                o, key = int(offs[w]), flat[starts[w] : starts[w + 1]]
+                f = Finding("dictionary keys", f"{words[w]} as a repeating key, from its letter {o + 1}, {FAMS[fam]}, "
+                                               f"{st.aname}", int(hits[w]), len(st.cp), len(st.cp), tried,
+                            params={"key": words[w], "offset": o, "fam": fam, "alphabet": st.alphabet})
+                if f.full:
+                    f.text = st.letters(_plain(fam, st.ca, np.resize(np.roll(key, -o), st.n)))
+                out.append(f)
+    return out
+
+
 # ---- Berlin clock -------------------------------------------------------------
 
 
@@ -492,6 +523,9 @@ class Hunt:
                          ("running key", lambda: running_key(self.text, self.cribs, self.texts)),
                          ("Berlin clock", lambda: berlin(self.text, self.cribs)),
                          ("turned grids, rail fences", lambda: named_transpositions(self.text, self.cribs)),
+                         ("Berlin Wall and Moscow keywords", self._themes),
+                         ("dictionary keys", lambda: dictionary_keys(self.text, self.cribs)),
+                         ("crib checks", self._crib_checks),
                          *((("World Clock", self._world_clock),) if self.clock else ())):
             t = time.time()
             res = fn()
@@ -500,6 +534,21 @@ class Hunt:
             self.progress[name] = f"done in {time.time() - t:.0f} s, {sum(f.full for f in res)} full matches"
             self.log(f"{name}: done, best {max((f.hits for f in res), default=0)}/{len(X.letters_at(self.cribs))}")
         self.write_summary()
+
+    def _crib_checks(self):
+        """The fast searches again with each crib alone, shifted, and one letter left out (see robust.py)."""
+        import dataclasses
+
+        from . import robust
+
+        clocks = [self.clock] if self.clock else []
+        return [dataclasses.replace(f, space=f"crib check: {group}")
+                for group, _, _, res in robust.run(self.text, self.cribs, clocks, log=self.log) for f in res]
+
+    def _themes(self):
+        from . import themes
+
+        return themes.search(self.text, self.cribs)
 
     def _world_clock(self):
         from . import worldclock

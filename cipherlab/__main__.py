@@ -13,6 +13,10 @@ def main():
     p.add_argument("--world-clock", metavar="FILE",
                    help="test K4 against keys from the World Clock's cities, listed in FILE (see world-clock-cities.txt); "
                         "with --hunt, include them in the hunt")
+    p.add_argument("--themes", action="store_true",
+                   help="test K4 against Berlin Wall and Moscow keywords (repeating, alphabet and column keys), then exit")
+    p.add_argument("--crib-checks", action="store_true",
+                   help="rerun K4's fast exact searches with each crib alone, shifted, and with one letter left out, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
@@ -32,6 +36,15 @@ def main():
         from . import kryptos, worldclock
 
         print(worldclock.report(kryptos.K4, kryptos.CRIBS, worldclock.load(a.world_clock)))
+    elif a.crib_checks:
+        from . import kryptos, robust
+
+        clocks = [f for f in ("world-clock-cities.txt", "world-clock-cities-1990.txt") if Path(f).exists()]
+        print(robust.report(kryptos.K4, kryptos.CRIBS, clocks, log=lambda m: print(m, file=sys.stderr)))
+    elif a.themes:
+        from . import kryptos, themes
+
+        print(themes.report(kryptos.K4, kryptos.CRIBS))
     elif a.k4:
         from .kryptos import sheet
 

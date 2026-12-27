@@ -552,7 +552,7 @@ def cribkey(r, lang, hints, stop):
     known = X.letters_at(cribs)
     user = (hints or {}).get("alphabet", "").strip().upper()
     alphabets = list(dict.fromkeys(CRIB_ALPHABETS + ([user] if user else [])))
-    ws = [w for w in L.keywords() if 3 <= len(w) <= n]
+    ws = [w for w in L.keywords() + L.keywords_extra() if 3 <= len(w) <= n]
     lengths = np.array([len(w) for w in ws], np.int64)
     starts = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
     raw = np.frombuffer("".join(ws).encode(), np.uint8).astype(np.int64) - 65
@@ -592,7 +592,7 @@ def cribkey(r, lang, hints, stop):
 def cribmodels(r, lang, hints, stop):
     """Cipher models that known plaintext can test exactly, in seconds: autokey, running keys
     from the Kryptos texts, the Berlin clock, and transposition with a repeating key."""
-    from . import hunt, kryptos
+    from . import hunt, kryptos, themes
 
     cribs, n = hint_cribs(hints), len(r.arr)
     if not cribs or X.fits(cribs, n) or n < 12:
@@ -601,7 +601,8 @@ def cribmodels(r, lang, hints, stop):
     for name, fn in (("autokey", lambda: hunt.autokey(text, cribs)),
                      ("running keys from the Kryptos texts", lambda: hunt.running_key(text, cribs, kryptos.running_key_texts())),
                      ("Berlin clock keys", lambda: hunt.berlin(text, cribs)),
-                     ("turned grids and rail fences with a repeating key", lambda: hunt.named_transpositions(text, cribs))):
+                     ("turned grids and rail fences with a repeating key", lambda: hunt.named_transpositions(text, cribs)),
+                     ("Berlin Wall and Moscow keywords", lambda: themes.search(text, cribs))):
         if stop.is_set():
             return
         res = fn()
