@@ -2,8 +2,8 @@
 2025 letter says BERLINCLOCK refers to.
 
 The clock is a drum of 24 faces, one per time zone, each engraved with city names.
-Its cities come from a text file (see world-clock-cities.txt) because no source this
-project could read lists them all. A line per face:
+Its cities come from a text file, read from photos: world-clock-cities.txt for today's
+clock, world-clock-cities-1990.txt for the clock when K4 was made. A line per face:
 
     +3: MOSKAU, BAGDAD, NAIROBI
     ENE: +3          (optional: the face that points east-northeast)

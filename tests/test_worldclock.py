@@ -55,7 +55,15 @@ def test_reads_the_city_file(tmp_path):
     assert [f for f, _ in clock.faces] == ["+2", "+3", "+5:30", "-4"]
     assert clock.faces[1][1] == ["MOSKAU", "BAGDAD"] and clock.ene == 1
     assert L.to_text(L.letters(clock.faces[2][1][0])) == "NEWDELHI"
-    assert W.load("world-clock-cities.txt").cities == []  # the template ships empty
+
+
+def test_the_shipped_city_lists():
+    offsets = [f"{o:+d}" for o in range(-11, 13)]
+    today, old = W.load("world-clock-cities.txt"), W.load("world-clock-cities-1990.txt")
+    assert [f for f, _ in today.faces] == [f for f, _ in old.faces] == offsets
+    assert len(today.cities) == 146 and all(names for _, names in today.faces)
+    assert [f for f, names in old.faces if not names] == ["-11", "-10", "-9"]  # unreadable in the photos
+    assert "ST. PETERSBURG" in today.cities and "LENINGRAD" in old.cities
 
 
 def test_k4_facts_without_a_city_list():

@@ -38,10 +38,12 @@ sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been 
 ### The World Clock
 
 Sanborn's 2025 letter says BERLINCLOCK means the World Clock at Alexanderplatz: a drum of 24 faces, one per time
-zone, engraved with city names. No source this project could read lists the cities, so they go in
-`world-clock-cities.txt` (one line per face, with an optional `ENE:` line naming the face that points east-northeast).
+zone, engraved with city names. The names were read from photos: `world-clock-cities.txt` is today's clock, and
+`world-clock-cities-1990.txt` is the clock around 1990, when K4 was made (three faces are unreadable, and it mixes
+photos from several years). Each has one line per face, and can take an `ENE:` line naming the face that points
+east-northeast.
 
-    .venv/bin/python -m cipherlab --world-clock world-clock-cities.txt
+    .venv/bin/python -m cipherlab --world-clock world-clock-cities-1990.txt
 
 It tests the names read round the drum as a running key (from every letter, from each face, and from the
 east-northeast face), each name as a repeating key and as an alphabet keyword, and 24 columns, one per face, read

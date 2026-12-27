@@ -1,42 +1,52 @@
 # Cities on the World Clock (Weltzeituhr) at Alexanderplatz, one line per face.
 #
-# Fill these in from photos of the clock, exactly as engraved (German spellings,
-# e.g. MOSKAU). Separate names with commas, top of the face first. Digits such as
-# "+30" for half-hour zones are ignored, so copy them or leave them out.
-# Faces are taken to run round the drum in the order listed here; if the clock's
-# own order differs, reorder the lines to match it.
+# Names are listed top of the face first: the panel above the hour ring, then the
+# panel below it. Accents fold to plain letters (BRÜSSEL reads BRUSSEL), and digits
+# such as "+30" for half-hour zones are ignored.
 #
-# Mark the face that points east-northeast (bearing 67.5 degrees), if you can tell
-# from the photos or the compass rose in the pavement, for example:
+# Source: every face is read from photos on Wikipedia and Wikimedia Commons (Dec 26
+# 2026), with spelling, order and face as engraved. "IN" after MARQUESAS and
+# GALÁPAGOS is engraved small, short for "Inseln" (islands); the "DE" in SANTAFÉ DE
+# BOGOTÁ and SANTIAGO DE CHILE is small too. The photos used for -11 to -4 are:
+#   "200806 Berlin 197.JPG" (-11 to -8), "Weltzeituhr - Berlin (3175599733).jpg" (-9
+#   to -5) and "Reloj Mundial en Alexanderplatz 02.jpg" (-7 to -4)
+#
+# Also engraved, but left out because it isn't a city: DATUMS GRENZE (date line),
+# below the ring across the edge between +12 (DATUMS) and -11 (GRENZE).
+#
+# The clock had 80 names when it opened in 1969 and 146 today; most were added in
+# the late-1997 renovation (sources name JERUSALEM, TEL AVIV, KAPSTADT and SEOUL),
+# when LENINGRAD became ST. PETERSBURG, ALMA ATA became ALMATY and KIEW changed
+# face. K4 dates from 1990, so the clock of that time may matter more: see
+# world-clock-cities-1990.txt.
+#
+# Faces run round the drum in this order, left to right as you face it. If you can
+# tell which face points east-northeast (bearing 67.5 degrees), add a line such as
 # ENE: +3
 #
 # Then run:  .venv/bin/python -m cipherlab --world-clock world-clock-cities.txt
-#
-# Note: the clock was updated in late 1997 (Leningrad became Sankt Petersburg,
-# Alma Ata became Almaty, about 20 cities were added). K4 was made in 1990, so the
-# 1969 names may matter more than today's.
 
--11:
--10:
--9:
--8:
--7:
--6:
--5:
--4:
--3:
--2:
--1:
-+0:
-+1:
-+2:
-+3:
-+4:
-+5:
-+6:
-+7:
-+8:
-+9:
-+10:
-+11:
-+12:
+-11: KAP DESCHNEW, APIA
+-10: HONOLULU, MARQUESAS IN
+-9: NOME, FAIRBANKS, ANCHORAGE
+-8: VANCOUVER, DAWSON, SAN FRANCISCO, LOS ANGELES
+-7: EDMONTON, DENVER
+-6: NEW ORLEANS, MEXIKO-STADT, GUATEMALA-STADT, MANAGUA, GALÁPAGOS IN
+-5: MONTREAL, WASHINGTON, NEW YORK, HAVANNA, PANAMA, SANTAFÉ DE BOGOTÁ, QUITO, LIMA
+-4: HALIFAX, CARACAS, LA PAZ, ASUNCIÓN, SANTIAGO DE CHILE
+-3: WESTGRÖNLAND, BRASÍLIA, RIO DE JANEIRO, SÃO PAULO, MONTEVIDEO, BUENOS AIRES
+-2: OSTGRÖNLAND
+-1: AZOREN, KAP VERDE
++0: REYKJAVIK, DUBLIN, LONDON, LISSABON, MADEIRA, BISSAU, CASABLANCA, CONAKRY, DAKAR, BAMAKO, ACCRA
++1: AMSTERDAM, BERLIN, BRÜSSEL, BUDAPEST, MADRID, PARIS, PRAG, STOCKHOLM, WARSCHAU, OSLO, KOPENHAGEN, WIEN, BERN, PRESSBURG, BELGRAD, ROM, TUNIS, KINSHASA
++2: HELSINKI, RIGA, TALLINN, WILNA, MINSK, KIEW, BUKAREST, SOFIA, NIKOSIA, ANKARA, ISTANBUL, ATHEN, TEL AVIV, JERUSALEM, BEIRUT, DAMASKUS, KAIRO, KAPSTADT
++3: MURMANSK, ST. PETERSBURG, MOSKAU, TEHERAN +30, BAGDAD, ADEN, SANAA, ADDIS ABEBA, MOGADISCHU, DARESSALAM, ANTANANARIVO, KUWAIT
++4: NISCHNIJ NOWGOROD, WOLGOGRAD, BAKU, TIFLIS, ERIWAN, KABUL +30, MAURITIUS
++5: JEKATERINBURG, ASCHGABAT, BISCHKEK, DUSCHANBE, NEW DELHI +30, KARACHI, COLOMBO +30
++6: OMSK, ALMATY, TASCHKENT, NOWOSIBIRSK, RANGUN +30, DHAKA
++7: KRASNOJARSK, HANOI, BANGKOK, PHNOM PENH, JAKARTA
++8: IRKUTSK, ULAN-BATOR, PEKING, SHANGHAI, MANILA, PERTH, HONGKONG, KUALA LUMPUR, SINGAPUR
++9: JAKUTSK, PJÖNGJANG, TOKYO, SEOUL
++10: CHABAROWSK, WLADIWOSTOK, SYDNEY, CANBERRA, MELBOURNE
++11: MAGADAN, SACHALIN
++12: KAMTSCHATKA, WELLINGTON
