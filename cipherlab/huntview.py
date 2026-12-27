@@ -275,7 +275,7 @@ def render(st, folder, now=None, ink=None):
             t.append(f"  {b['space']}\n")
     notes = st.get("notes", {})
     if notes:
-        t.append("\nQuick searches\n", "bold")
+        t.append("\nSearches\n", "bold")
         for k, v in notes.items():
             if k != "columnar random search":
                 t.append(f"  {k}: {v}\n", muted)

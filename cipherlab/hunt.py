@@ -436,13 +436,14 @@ class Hunt:
     HEARTBEAT = 10
 
     def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
-                 narrowest_exhaustive=2, clock=None):
+                 narrowest_exhaustive=2, clock=None, double=False):
         self.text, self.cribs, self.out = text, cribs, Path(out_dir)
         self.deadline = time.time() + hours * 3600
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
         self.widest, self.texts, self.log = widest_exhaustive, texts or {}, log
         self.narrowest = narrowest_exhaustive
         self.clock = clock  # path to a World Clock city file, or None
+        self.double = double  # after the quick searches, pairs of keyword transpositions instead of every column order
         self.lock = threading.Lock()
         self.best: dict[str, Finding] = {}
         self.full: list[Finding] = []
@@ -543,6 +544,34 @@ class Hunt:
                                    f"{sum(f.chance < 1 for f in full)} unlikely to be luck")
             self.log(f"{name}: done, best {max((f.hits for f in res), default=0)}/{len(X.letters_at(self.cribs))}")
         self.write_summary()
+
+    def double_columnar(self):
+        """Pairs of keyword transpositions, then a repeating key (see double.py), until the deadline."""
+        from .double import Double
+
+        self.phase = "double columnar"
+        self.log("Double columnar: building the keyword arrangements (about 2 minutes)")
+        d = Double(self.text, self.cribs, self.workers, self.log, self.out / "double-done.txt")
+        seen = 0
+
+        def update(d):
+            nonlocal seen
+            new, seen = d.found[seen:], len(d.found)
+            for f in d.found + list(d.best.values()):
+                f.tried = d.tried()
+            for f in new:
+                self.record(f)
+            with self.lock:
+                self.progress.update(d.progress)
+                self.progress["double columnar, luck"] = f"{d.luck:,} full matches luck explains (counted, not kept)"
+                for a, f in d.best.items():
+                    old = self.best.get(f"double columnar ({a})")
+                    if old is None or f.hits >= old.hits:
+                        self.best[f"double columnar ({a})"] = f
+            self.write_summary()
+
+        d.run(self.deadline, update)
+        update(d)
 
     def _module(self, name):
         import importlib
@@ -672,9 +701,11 @@ class Hunt:
         threading.Thread(target=self._heartbeat, args=(stop,), daemon=True).start()
         try:
             self.quick()
-            if self.time_left() > 0:
+            if self.double and self.time_left() > 0:
+                self.double_columnar()
+            if not self.double and self.time_left() > 0:
                 self.exhaustive()
-            if self.time_left() > 0:
+            if not self.double and self.time_left() > 0:
                 self.anneal()
         finally:
             stop.set()

@@ -47,6 +47,12 @@ The Quagmire search treats K4 as a Vigenère with keyword-mixed alphabets. K1 an
 
 Every word in the keyword lists as a column key at its own width (4 to 48 columns), in standard columnar and Myszkowski form (columns under a repeated letter read together, row by row), written in rows or in columns, then a repeating key before or after, in all three families and both alphabets. Past 13 columns, a random search over column orders always finds luck matches; a keyword is one guess, so a word that fits every known letter would stand out. Words giving the same arrangement are tried once. It takes minutes; the hunt runs it too.
 
+### Double columnar (overnight)
+
+    .venv/bin/python -m cipherlab --hunt --double --hours 10 --out hunt-double
+
+Two keyword column orders in a row, then a repeating key: the classic Cold War hand cipher. After the quick searches, it pairs the 10,000 commonest words with each other (about an hour), then tries first keys in priority order (Kryptos words, theme words, then the commonest words) against every arrangement from the whole list as the second key, until time runs out. Each first key against the whole list takes about 15 seconds. Progress shows in the Hunt tab; finished first keys are listed in `double-done.txt`, so rerunning the same command resumes.
+
 ### Crib checks
 
     .venv/bin/python -m cipherlab --crib-checks

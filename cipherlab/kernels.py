@@ -627,3 +627,30 @@ def quag_best(ptab, ctab, pairs, cpos, cplain, ccipher, periods, fam, out_hits, 
             if h > top:
                 top, at = h, m
         out_hits[j], out_period[j] = top, at
+
+
+@fast
+def double_batch(mid, second, ca, cp, cv, longest, least, out_hits, out_code):
+    """Double transposition: crib letter i goes to intermediate position mid[i] after the first
+    transposition, then to second[b, mid[i]] after the b-th second one. For each b, the best crib
+    score of a repeating key (any family, order, testable period), and where it was found
+    (code = order * 3 * (longest + 1) + fam * (longest + 1) + m)."""
+    n = len(cp)
+    dest = np.empty(n, np.int64)
+    slots = np.empty(n, np.int64)
+    keys = np.empty(n, np.int64)
+    counts = np.zeros((longest + 1, 26), np.int64)
+    top = np.zeros(longest + 1, np.int64)
+    best = np.empty((2, 3, longest + 1), np.int64)
+    for b in range(second.shape[0]):
+        for i in range(n):
+            dest[i] = second[b, mid[i]]
+        best[:] = -1
+        periodic_after_moving(dest, ca, cp, cv, longest, least, slots, keys, counts, top, best)
+        h, code = -1, 0
+        for o in range(2):
+            for f in range(3):
+                for m in range(1, longest + 1):
+                    if best[o, f, m] > h:
+                        h, code = best[o, f, m], o * 3 * (longest + 1) + f * (longest + 1) + m
+        out_hits[b], out_code[b] = h, code

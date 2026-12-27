@@ -27,6 +27,9 @@ def main():
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
     h.add_argument("--widest", type=int, default=12, help="try every column order up to this many columns (default 12; 13 takes all night)")
     h.add_argument("--narrowest", type=int, default=2, help="skip column counts below this in the every-order search (default 2)")
+    h.add_argument("--double", action="store_true",
+                   help="after the quick searches, try pairs of keyword column orders (double columnar) "
+                        "instead of every column order; resumes from double-done.txt")
     h.add_argument("--texts", help="folder of .txt files to try as running keys, as well as the Kryptos texts")
     h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
     h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
@@ -36,7 +39,7 @@ def main():
 
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
         hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts,
-                  narrowest_exhaustive=a.narrowest, clock=a.world_clock).run()
+                  narrowest_exhaustive=a.narrowest, clock=a.world_clock, double=a.double).run()
     elif a.world_clock:
         from . import kryptos, worldclock
 
