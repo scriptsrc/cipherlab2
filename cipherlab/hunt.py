@@ -527,6 +527,7 @@ class Hunt:
                          ("dictionary keys", lambda: dictionary_keys(self.text, self.cribs)),
                          ("Quagmire alphabets", lambda: self._module("quagmire")),
                          ("Hill matrices", lambda: self._module("hill")),
+                         ("keyword columnar", lambda: self._module("kwcolumnar")),
                          *((("World Clock", self._world_clock),) if self.clock else ()),
                          ("crib checks", self._crib_checks)):
             t = time.time()
