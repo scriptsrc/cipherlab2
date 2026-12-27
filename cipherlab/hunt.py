@@ -525,15 +525,28 @@ class Hunt:
                          ("turned grids, rail fences", lambda: named_transpositions(self.text, self.cribs)),
                          ("Berlin Wall and Moscow keywords", self._themes),
                          ("dictionary keys", lambda: dictionary_keys(self.text, self.cribs)),
-                         ("crib checks", self._crib_checks),
-                         *((("World Clock", self._world_clock),) if self.clock else ())):
+                         ("Quagmire alphabets", lambda: self._module("quagmire")),
+                         ("Hill matrices", lambda: self._module("hill")),
+                         *((("World Clock", self._world_clock),) if self.clock else ()),
+                         ("crib checks", self._crib_checks)):
             t = time.time()
+            self.progress[name] = "running"
+            self.write_summary()
             res = fn()
             for f in res:
-                self.record(f, f"{f.space} ({f.params.get('alphabet') or 'ordinary'})" if not f.full else None)
-            self.progress[name] = f"done in {time.time() - t:.0f} s, {sum(f.full for f in res)} full matches"
+                a = f.params.get("alphabet") or ""
+                self.record(f, f"{f.space} ({a if a == 'KRYPTOS' else 'keyword alphabet' if a else 'ordinary'})"
+                            if not f.full else None)
+            full = [f for f in res if f.full]
+            self.progress[name] = (f"done in {time.time() - t:.0f} s, {len(full)} full matches, "
+                                   f"{sum(f.chance < 1 for f in full)} unlikely to be luck")
             self.log(f"{name}: done, best {max((f.hits for f in res), default=0)}/{len(X.letters_at(self.cribs))}")
         self.write_summary()
+
+    def _module(self, name):
+        import importlib
+
+        return importlib.import_module(f".{name}", __package__).search(self.text, self.cribs)
 
     def _crib_checks(self):
         """The fast searches again with each crib alone, shifted, and one letter left out (see robust.py)."""

@@ -537,6 +537,12 @@ def chance_best(trials, known, alphabet=26):
     return 0
 
 
+def luck_count(trials, known, hits, alphabet=26):
+    """How many of this many random keys would be expected to get at least this many crib letters right."""
+    p = 1 / alphabet
+    return trials * sum(math.comb(known, j) * p**j * (1 - p) ** (known - j) for j in range(hits, known + 1))
+
+
 CRIB_ALPHABETS = ["", "KRYPTOS", "PALIMPSEST", "ABSCISSA"]
 MODES = (("Vigenère", 0), ("Beaufort", 1), ("Variant Beaufort", 2))
 
@@ -583,7 +589,7 @@ def cribkey(r, lang, hints, stop):
                           f"Tried {len(ws):,} words as a repeating key, from every starting letter, with {len(alphabets)} "
                           f"alphabets and 3 cipher families: {trials:,} keys. Each was judged only on the {len(known)} known "
                           f"letters. The best gets {best} right; the best of that many random keys would get about {chance}.")
-            if best <= chance + 1:
+            if luck_count(trials, len(known), best) >= 0.1:
                 found.confidence = min(found.confidence, 0.1)
                 found.caution = "That is what luck alone would give, so this key is almost certainly wrong."
             yield found
@@ -592,7 +598,7 @@ def cribkey(r, lang, hints, stop):
 def cribmodels(r, lang, hints, stop):
     """Cipher models that known plaintext can test exactly, in seconds: autokey, running keys
     from the Kryptos texts, the Berlin clock, and transposition with a repeating key."""
-    from . import hunt, kryptos, themes
+    from . import hill, hunt, kryptos, quagmire, themes
 
     cribs, n = hint_cribs(hints), len(r.arr)
     if not cribs or X.fits(cribs, n) or n < 12:
@@ -602,7 +608,9 @@ def cribmodels(r, lang, hints, stop):
                      ("running keys from the Kryptos texts", lambda: hunt.running_key(text, cribs, kryptos.running_key_texts())),
                      ("Berlin clock keys", lambda: hunt.berlin(text, cribs)),
                      ("turned grids and rail fences with a repeating key", lambda: hunt.named_transpositions(text, cribs)),
-                     ("Berlin Wall and Moscow keywords", lambda: themes.search(text, cribs))):
+                     ("Berlin Wall and Moscow keywords", lambda: themes.search(text, cribs)),
+                     ("Quagmire alphabets from every keyword", lambda: quagmire.search(text, cribs)),
+                     ("Hill matrices up to 4x4", lambda: hill.search(text, cribs))):
         if stop.is_set():
             return
         res = fn()

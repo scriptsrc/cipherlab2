@@ -17,6 +17,9 @@ def main():
                    help="test K4 against Berlin Wall and Moscow keywords (repeating, alphabet and column keys), then exit")
     p.add_argument("--crib-checks", action="store_true",
                    help="rerun K4's fast exact searches with each crib alone, shifted, and with one letter left out, then exit")
+    p.add_argument("--quagmire", action="store_true",
+                   help="test K4 as a Quagmire I-IV, with every keyword as a mixed alphabet, then exit")
+    p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
@@ -41,6 +44,12 @@ def main():
 
         clocks = [f for f in ("world-clock-cities.txt", "world-clock-cities-1990.txt") if Path(f).exists()]
         print(robust.report(kryptos.K4, kryptos.CRIBS, clocks, log=lambda m: print(m, file=sys.stderr)))
+    elif a.quagmire or a.hill:
+        from . import hill, kryptos, quagmire
+
+        for mod, on in ((quagmire, a.quagmire), (hill, a.hill)):
+            if on:
+                print(mod.report(kryptos.K4, kryptos.CRIBS) + "\n")
     elif a.themes:
         from . import kryptos, themes
 

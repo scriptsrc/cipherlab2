@@ -589,3 +589,41 @@ def autokey_best(ca, cp, cv, n, length, fam, plain_feed):
                 top = h
         hits += top
     return hits
+
+
+@fast
+def quag_best(ptab, ctab, pairs, cpos, cplain, ccipher, periods, fam, out_hits, out_period):
+    """Quagmire: a plain alphabet and a cipher alphabet (rows of ptab and ctab: letter -> position),
+    with a repeating key. For each (plain row, cipher row) pair, the key letters the cribs imply,
+    and at the best key length the most crib letters one key fits.
+    fam 0: k = C(c) - P(p) (Vigenère; variant Beaufort is the same test); 1: k = C(c) + P(p) (Beaufort).
+    Ties go to the shorter key, where agreement means more."""
+    n = len(cpos)
+    k = np.empty(n, np.int64)
+    counts = np.zeros(27 * 26, np.int64)
+    slotmax = np.zeros(27, np.int64)
+    for j in range(len(pairs)):
+        pr, cr = ptab[pairs[j, 0]], ctab[pairs[j, 1]]
+        for i in range(n):
+            if fam == 0:
+                k[i] = (cr[ccipher[i]] - pr[cplain[i]]) % 26
+            else:
+                k[i] = (cr[ccipher[i]] + pr[cplain[i]]) % 26
+        top, at = -1, 0
+        for pi in range(len(periods)):
+            m = periods[pi]
+            h = 0
+            for i in range(n):
+                s = cpos[i] % m
+                idx = s * 26 + k[i]
+                counts[idx] += 1
+                if counts[idx] > slotmax[s]:
+                    slotmax[s] = counts[idx]
+                    h += 1
+            for i in range(n):
+                s = cpos[i] % m
+                counts[s * 26 + k[i]] = 0
+                slotmax[s] = 0
+            if h > top:
+                top, at = h, m
+        out_hits[j], out_period[j] = top, at

@@ -35,6 +35,12 @@ The K4 sample comes with Sanborn's four published clues filled in (EASTNORTHEAST
 The Kryptos tab lists every clue with its date and source, labelled as a clue, a hint or context, plus the solved
 sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been published.
 
+### Quagmire and Hill ciphers
+
+    .venv/bin/python -m cipherlab --quagmire --hill
+
+The Quagmire search treats K4 as a Vigenère with keyword-mixed alphabets. K1 and K2 used KRYPTOS on both sides (Quagmire III); this tries every one of the 736,000 keywords on the plain side only (I), the cipher side only (II), both sides (III), and against KRYPTOS, PALIMPSEST or ABSCISSA on the other side (IV), Vigenère- and Beaufort-style, at every key length the cribs can test. About 10 seconds. The Hill search tries every 2×2, 3×3 and 4×4 matrix, in both alphabets, both directions and every block offset, in about a second. Both run in the hunt, the crib checks and the app's known-plaintext attack.
+
 ### Crib checks
 
     .venv/bin/python -m cipherlab --crib-checks
