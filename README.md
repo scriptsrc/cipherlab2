@@ -72,6 +72,12 @@ Every word in the keyword lists as a column key at its own width (4 to 48 column
 
 Two keyword column orders in a row, then a repeating key: the classic Cold War hand cipher. After the quick searches, it pairs the 10,000 commonest words with each other (about an hour), then tries first keys in priority order (Kryptos words, theme words, then the commonest words) against every arrangement from the whole list as the second key, until time runs out. Each first key against the whole list takes about 15 seconds. Progress shows in the Hunt tab; finished first keys are listed in `double-done.txt`, so rerunning the same command resumes.
 
+### SOE poem code
+
+    .venv/bin/python -m cipherlab --poem-code 5 --any-order --out poem-5-any
+
+The WWII SOE poem code: the agent picks five words from a memorized poem, numbers their letters alphabetically to make a column key, and does a columnar transposition twice with that key. Here the "poems" are K1, K2 and K3 as carved and the sculpture's Morse text. The search tries every choice of words (in poem order, or in any order with `--any-order`), using the key once or twice, written in rows or columns, then a repeating key in every family and both alphabets. `--poem-code 4,6` tries 4- and 6-word keys. With `--out`, finished parts are listed in `poem-done.txt`, so rerunning resumes. On K4, 4, 5 and 6 words in poem order and 4 and 5 words in any order (3.6 billion keys in all) give nothing beyond luck.
+
 ### Crib checks
 
     .venv/bin/python -m cipherlab --crib-checks

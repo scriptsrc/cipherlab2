@@ -23,6 +23,11 @@ def main():
                    help="test K4 as columnar (standard and Myszkowski) keyed by every word, then a repeating key, then exit")
     p.add_argument("--keystreams", action="store_true",
                    help="test K4 with progressive keys, number keys (Gronsfeld, Gromark) and seed-grown keys, then exit")
+    p.add_argument("--poem-code", nargs="?", const="5", metavar="WORDS",
+                   help="test K4 as an SOE poem code keyed by words from K1-K3 and the Morse text, "
+                        "then exit. WORDS is how many words make the key, e.g. 5 or 4,6 (default 5). "
+                        "With --out, keeps summary.txt there and resumes from poem-done.txt")
+    p.add_argument("--any-order", action="store_true", help="with --poem-code, take the words in any order, not just poem order")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
@@ -65,6 +70,13 @@ def main():
         for mod, on in ((quagmire, a.quagmire), (hill, a.hill)):
             if on:
                 print(mod.report(kryptos.K4, kryptos.CRIBS) + "\n")
+    elif a.poem_code:
+        from . import kryptos, poemcode
+
+        choose = tuple(int(w) for w in a.poem_code.split(","))
+        out = a.out if a.out != "hunt-results" else None
+        print(poemcode.report(kryptos.K4, kryptos.CRIBS, log=lambda m: print(m, file=sys.stderr),
+                              choose=choose, any_order=a.any_order, out=out))
     elif a.chaocipher:
         from . import chaocipher, kryptos
 
