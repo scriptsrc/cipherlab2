@@ -654,3 +654,128 @@ def double_batch(mid, second, ca, cp, cv, longest, least, out_hits, out_code):
                     if best[o, f, m] > h:
                         h, code = best[o, f, m], o * 3 * (longest + 1) + f * (longest + 1) + m
         out_hits[b], out_code[b] = h, code
+
+
+@fast
+def recurrence_scan(kv, cpos, s, a, b, M, lo, hi, out):
+    """Keys that grow from a seed of s numbers: k[i] = (k[i-a] + k[i-b]) mod M, b <= s.
+    Tries seeds lo..hi-1 (as base-M numbers) against the key values kv the cribs need at cpos.
+    out: [best hits, seed of the best, full matches, seed of the first full match]."""
+    n = 0
+    for j in range(len(cpos)):
+        if cpos[j] + 1 > n:
+            n = cpos[j] + 1
+    seq = np.empty(max(n, s), np.int64)
+    best, bseed, full, fseed = -1, 0, 0, -1
+    for idx in range(lo, hi):
+        x = idx
+        for i in range(s):
+            seq[i] = x % M
+            x //= M
+        for i in range(s, n):
+            seq[i] = (seq[i - a] + seq[i - b]) % M
+        h = 0
+        for j in range(len(cpos)):
+            if seq[cpos[j]] == kv[j]:
+                h += 1
+        if h > best:
+            best, bseed = h, idx
+        if h == len(cpos):
+            full += 1
+            if fseed < 0:
+                fseed = idx
+    out[0], out[1], out[2], out[3] = best, bseed, full, fseed
+
+
+# ---- Chaocipher: both alphabets are permuted after every letter ------------------------
+
+
+@fast
+def chao_decrypt(left0, right0, c, upto, out):
+    """Decrypt c[:upto] with starting alphabets left0 (cipher) and right0 (plain), each
+    position -> letter. Byrne's rule as Rubin published it (2010)."""
+    L = left0.copy()
+    R = right0.copy()
+    tmp = np.empty(26, np.int64)
+    for t in range(upto):
+        i = 0
+        while L[i] != c[t]:
+            i += 1
+        out[t] = R[i]
+        for k in range(26):
+            tmp[k] = L[(i + k) % 26]
+        L[0] = tmp[0]
+        for k in range(1, 13):
+            L[k] = tmp[k + 1]
+        L[13] = tmp[1]
+        for k in range(14, 26):
+            L[k] = tmp[k]
+        for k in range(26):
+            tmp[k] = R[(i + 1 + k) % 26]
+        R[0] = tmp[0]
+        R[1] = tmp[1]
+        for k in range(2, 13):
+            R[k] = tmp[k + 1]
+        R[13] = tmp[2]
+        for k in range(14, 26):
+            R[k] = tmp[k]
+
+
+@fast
+def chao_pairs(alphas, pairs, c, cpos, cplain, out_hits):
+    """Crib hits for each (left row, right row) pair of starting alphabets."""
+    upto = 0
+    for j in range(len(cpos)):
+        if cpos[j] + 1 > upto:
+            upto = cpos[j] + 1
+    p = np.empty(upto, np.int64)
+    for b in range(len(pairs)):
+        chao_decrypt(alphas[pairs[b, 0]], alphas[pairs[b, 1]], c, upto, p)
+        h = 0
+        for j in range(len(cpos)):
+            if p[cpos[j]] == cplain[j]:
+                h += 1
+        out_hits[b] = h
+
+
+@fast
+def chao_anneal(c, cpos, cplain, q, left, right, steps, t0, weight):
+    """Simulated annealing over both starting alphabets (swaps), maximising
+    weight * crib hits + English quadgram score. Returns (best value, best hits);
+    left and right hold the best alphabets on return."""
+    n = len(c)
+    p = np.empty(n, np.int64)
+    chao_decrypt(left, right, c, n, p)
+    h = 0
+    for j in range(len(cpos)):
+        if p[cpos[j]] == cplain[j]:
+            h += 1
+    cur = weight * h + score(p, q)
+    best, bh = cur, h
+    bl, br = left.copy(), right.copy()
+    for s in range(steps):
+        t = t0 * (1.0 - s / steps) + 1e-9
+        side = np.random.randint(2)
+        a = np.random.randint(26)
+        b = np.random.randint(26)
+        if a == b:
+            continue
+        arr = left if side == 0 else right
+        arr[a], arr[b] = arr[b], arr[a]
+        chao_decrypt(left, right, c, n, p)
+        h = 0
+        for j in range(len(cpos)):
+            if p[cpos[j]] == cplain[j]:
+                h += 1
+        v = weight * h + score(p, q)
+        if v >= cur or np.random.random() < np.exp((v - cur) / t):
+            cur = v
+            if v > best:
+                best, bh = v, h
+                bl[:] = left
+                br[:] = right
+        else:
+            arr[a], arr[b] = arr[b], arr[a]
+    left[:] = bl
+    right[:] = br
+    return best, bh

@@ -140,9 +140,14 @@ class Double:
                     rate = (time.time() - t0) / (k + 1)
                     left = (len(todo) - k - 1) * rate
                     best = max((f.hits for f in self.best.values()), default=0)
+                    remaining = deadline - time.time()
+                    if left > remaining:  # stage 2 lists every word; only the first of them fit in a run
+                        ahead = f"about {int(remaining / rate):,} more first keys before the run's time is up"
+                    else:
+                        ahead = f"about {left / 3600:.1f} h to finish this stage"
                     self.progress[f"double columnar, {stage}"] = (
                         f"{done0 + k + 1:,}/{len(firsts):,} first keys, best {best}/{len(self.sts[0].cp)}, "
-                        f"{rate:.1f} s per key, about {left / 3600:.1f} h to finish this stage")
+                        f"{rate:.1f} s per key, {ahead}")
                     on_progress(self)
             if time.time() > deadline:
                 break

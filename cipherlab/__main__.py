@@ -21,6 +21,8 @@ def main():
                    help="test K4 as a Quagmire I-IV, with every keyword as a mixed alphabet, then exit")
     p.add_argument("--keyword-columns", action="store_true",
                    help="test K4 as columnar (standard and Myszkowski) keyed by every word, then a repeating key, then exit")
+    p.add_argument("--keystreams", action="store_true",
+                   help="test K4 with progressive keys, number keys (Gronsfeld, Gromark) and seed-grown keys, then exit")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
@@ -30,6 +32,9 @@ def main():
     h.add_argument("--double", action="store_true",
                    help="after the quick searches, try pairs of keyword column orders (double columnar) "
                         "instead of every column order; resumes from double-done.txt")
+    h.add_argument("--chaocipher", action="store_true",
+                   help="after the quick searches, test Chaocipher: every keyword alphabet pair, then a guided "
+                        "search over any alphabets until time is up; resumes from chaocipher-done.txt")
     h.add_argument("--texts", help="folder of .txt files to try as running keys, as well as the Kryptos texts")
     h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
     h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
@@ -39,7 +44,8 @@ def main():
 
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
         hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts,
-                  narrowest_exhaustive=a.narrowest, clock=a.world_clock, double=a.double).run()
+                  narrowest_exhaustive=a.narrowest, clock=a.world_clock, double=a.double,
+                  chaocipher=a.chaocipher).run()
     elif a.world_clock:
         from . import kryptos, worldclock
 
@@ -59,6 +65,14 @@ def main():
         for mod, on in ((quagmire, a.quagmire), (hill, a.hill)):
             if on:
                 print(mod.report(kryptos.K4, kryptos.CRIBS) + "\n")
+    elif a.chaocipher:
+        from . import chaocipher, kryptos
+
+        print(chaocipher.report(kryptos.K4, kryptos.CRIBS, log=lambda m: print(m, file=sys.stderr)))
+    elif a.keystreams:
+        from . import keystreams, kryptos
+
+        print(keystreams.report(kryptos.K4, kryptos.CRIBS))
     elif a.themes:
         from . import kryptos, themes
 

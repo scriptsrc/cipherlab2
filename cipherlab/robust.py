@@ -62,7 +62,7 @@ def variants(cribs, n):
 
 
 def searches(clocks=()):
-    from . import hill, kryptos, quagmire, worldclock
+    from . import hill, keystreams, kryptos, quagmire, worldclock
 
     texts = kryptos.running_key_texts()
     out = [("dictionary words as repeating keys", lambda t, c: H.dictionary_keys(t, c)),
@@ -72,7 +72,8 @@ def searches(clocks=()):
            ("turned grids and rail fences", lambda t, c: H.named_transpositions(t, c)),
            ("Berlin Wall and Moscow keywords", lambda t, c: T.search(t, c)),
            ("Quagmire alphabets", lambda t, c: quagmire.search(t, c)),
-           ("Hill matrices", lambda t, c: hill.search(t, c))]
+           ("Hill matrices", lambda t, c: hill.search(t, c)),
+           ("progressive keys", lambda t, c: keystreams.progressive(t, c))]
     for path in clocks:
         clock = worldclock.load(path)
         out.append((f"World Clock ({Path(path).name})", lambda t, c, clock=clock: worldclock.search(t, c, clock)))

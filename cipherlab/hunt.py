@@ -436,13 +436,14 @@ class Hunt:
     HEARTBEAT = 10
 
     def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
-                 narrowest_exhaustive=2, clock=None, double=False):
+                 narrowest_exhaustive=2, clock=None, double=False, chaocipher=False):
         self.text, self.cribs, self.out = text, cribs, Path(out_dir)
         self.deadline = time.time() + hours * 3600
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
         self.widest, self.texts, self.log = widest_exhaustive, texts or {}, log
         self.narrowest = narrowest_exhaustive
         self.clock = clock  # path to a World Clock city file, or None
+        self.chaocipher = chaocipher  # after the quick searches, Chaocipher: keyword alphabets, then a guided search
         self.double = double  # after the quick searches, pairs of keyword transpositions instead of every column order
         self.lock = threading.Lock()
         self.best: dict[str, Finding] = {}
@@ -528,6 +529,7 @@ class Hunt:
                          ("dictionary keys", lambda: dictionary_keys(self.text, self.cribs)),
                          ("Quagmire alphabets", lambda: self._module("quagmire")),
                          ("Hill matrices", lambda: self._module("hill")),
+                         ("progressive, number and seed-grown keys", lambda: self._module("keystreams")),
                          ("keyword columnar", lambda: self._module("kwcolumnar")),
                          *((("World Clock", self._world_clock),) if self.clock else ()),
                          ("crib checks", self._crib_checks)):
@@ -572,6 +574,47 @@ class Hunt:
 
         d.run(self.deadline, update)
         update(d)
+
+    def chao(self):
+        """Chaocipher (see chaocipher.py): every keyword alphabet pair, then a guided search until the deadline."""
+        from .chaocipher import Chao
+
+        self.phase = "Chaocipher"
+        ch = Chao(self.text, self.cribs, self.workers, self.log, self.out / "chaocipher-done.txt")
+        seen = 0
+        last = [0.0]
+        busy = threading.Lock()  # annealing threads report at once; one update at a time is enough
+
+        def update(ch, force=False):
+            if not busy.acquire(blocking=force):
+                return
+            try:
+                _update(ch, force)
+            finally:
+                busy.release()
+
+        def _update(ch, force):
+            nonlocal seen
+            if not force and time.time() - last[0] < 2:
+                return
+            last[0] = time.time()
+            with self.lock:
+                new, seen = ch.found[seen:], len(ch.found)
+                self.progress.update(ch.progress)
+                if ch.best:
+                    ch.best.tried = ch.tried()
+                    self.best["Chaocipher, keyword alphabets"] = ch.best
+                if ch.anneal_best:
+                    self.best["Chaocipher, guided search"] = ch.anneal_best
+            for f in new:
+                self.record(f)
+            self.write_summary()
+
+        ch.keywords(self.deadline, update)
+        update(ch, True)
+        if self.time_left() > 0:
+            ch.anneal(self.deadline, on_progress=update)
+        update(ch, True)
 
     def _module(self, name):
         import importlib
@@ -703,9 +746,12 @@ class Hunt:
             self.quick()
             if self.double and self.time_left() > 0:
                 self.double_columnar()
-            if not self.double and self.time_left() > 0:
+            if self.chaocipher and self.time_left() > 0:
+                self.chao()
+            other = self.double or self.chaocipher
+            if not other and self.time_left() > 0:
                 self.exhaustive()
-            if not self.double and self.time_left() > 0:
+            if not other and self.time_left() > 0:
                 self.anneal()
         finally:
             stop.set()

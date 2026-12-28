@@ -41,6 +41,25 @@ sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been 
 
 The Quagmire search treats K4 as a Vigenère with keyword-mixed alphabets. K1 and K2 used KRYPTOS on both sides (Quagmire III); this tries every one of the 736,000 keywords on the plain side only (I), the cipher side only (II), both sides (III), and against KRYPTOS, PALIMPSEST or ABSCISSA on the other side (IV), Vigenère- and Beaufort-style, at every key length the cribs can test. About 10 seconds. The Hill search tries every 2×2, 3×3 and 4×4 matrix, in both alphabets, both directions and every block offset, in about a second. Both run in the hunt, the crib checks and the app's known-plaintext attack.
 
+### Keys that change as they go
+
+    .venv/bin/python -m cipherlab --keystreams
+
+Three kinds of key that don't repeat the way the repeating-key searches assume, each tested exactly against the cribs:
+
+- **Progressive keys:** a repeating key that moves on by a fixed step each time it repeats, at every testable length, step and starting point, in both alphabets. Under a second.
+- **Number keys (Gronsfeld, Gromark):** key values are digits 0–9 added within a mixed alphabet. Whatever rule makes the digits, every crib key value must then be a digit, so every alphabet pair from the keyword lists (and Gromark's column-mixed alphabets for the Kryptos and theme words) is tested at once. Luck is counted over distinct key-value patterns, since many keyword alphabets give the same ones. Gromark-style rules (k[i] = k[i−a] + k[i−b] mod 10, seeds up to 6 digits) then run on any pair that passes. About a minute.
+- **Seed-grown keys:** k[i] = k[i−a] + k[i−b] mod 26 from every seed of up to 5 letters, in both alphabets. About 20 seconds.
+
+The hunt runs all three; the crib checks rerun the progressive keys.
+
+### Chaocipher
+
+    .venv/bin/python -m cipherlab --chaocipher                                  # keyword alphabets only, minutes
+    .venv/bin/python -m cipherlab --hunt --chaocipher --hours 10 --out hunt-chao  # then a guided search all night
+
+Byrne's Chaocipher permutes both alphabets after every letter, so its key never repeats in a pattern. The key is the pair of starting alphabets. The exact search tries every word's keyword alphabet with itself, and each priority word (the alphabet in order, the Kryptos words, the Berlin Wall and Moscow keywords) against every word, both ways round: about 175 million pairs. In the hunt, a guided search (simulated annealing over any two alphabets) then runs until time is up. It bends both alphabets towards the cribs, so its crib count alone proves nothing (90 seconds on K4 reaches 17 of 24 with gibberish elsewhere); only an answer that also reads as English counts. Finished priority words are listed in `chaocipher-done.txt`, so rerunning resumes.
+
 ### Keyword columnar
 
     .venv/bin/python -m cipherlab --keyword-columns
