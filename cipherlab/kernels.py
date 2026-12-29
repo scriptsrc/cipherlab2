@@ -779,3 +779,215 @@ def chao_anneal(c, cpos, cplain, q, left, right, steps, t0, weight):
     left[:] = bl
     right[:] = br
     return best, bh
+
+
+@fast
+def tq_batch(srcs, cp, ca_rows, cv_rows, longest, least, out_hits, out_code):
+    """A transposition with a Quagmire. srcs[a] is arrangement a (plaintext i -> position).
+    ca_rows[q]: the ciphertext as positions in alphabet pair q's cipher alphabet; cv_rows[q]: the
+    crib letters as positions in its plain alphabet. For each (a, q), the best crib score over
+    order, family and testable key length (code = order * 3 * (longest + 1) + fam * (longest + 1) + m)."""
+    n = len(cp)
+    dest = np.empty(n, np.int64)
+    slots = np.empty(n, np.int64)
+    keys = np.empty(n, np.int64)
+    counts = np.zeros((longest + 1, 26), np.int64)
+    top = np.zeros(longest + 1, np.int64)
+    best = np.empty((2, 3, longest + 1), np.int64)
+    for a in range(srcs.shape[0]):
+        for i in range(n):
+            dest[i] = srcs[a, cp[i]]
+        for q in range(ca_rows.shape[0]):
+            best[:] = -1
+            periodic_after_moving(dest, ca_rows[q], cp, cv_rows[q], longest, least, slots, keys, counts, top, best)
+            h, code = -1, 0
+            for o in range(2):
+                for f in range(3):
+                    for m in range(1, longest + 1):
+                        if best[o, f, m] > h:
+                            h, code = best[o, f, m], o * 3 * (longest + 1) + f * (longest + 1) + m
+            out_hits[a, q], out_code[a, q] = h, code
+
+
+@fast
+def _plain_of(c, k, fam):
+    if fam == 0:
+        return (c - k) % 26
+    if fam == 1:
+        return (k - c) % 26
+    return (c + k) % 26
+
+
+@fast
+def autokey_tables(c, longest):
+    """For autokey applied after moving letters, the moved text Y at position j, for each family and
+    primer length m. Plaintext feeding the key: Y[j] = A[f, m, j] + S[f, m, j] * primer[j % m].
+    Ciphertext feeding the key: Y[j] = Z[f, m, j] for j >= m (the primer covers j < m)."""
+    N = len(c)
+    A = np.zeros((3, longest + 1, N), np.int64)
+    S = np.ones((3, longest + 1, N), np.int64)
+    Z = np.full((3, longest + 1, N), -1, np.int64)
+    for f in range(3):
+        for m in range(1, longest + 1):
+            for j in range(m, N):
+                Z[f, m, j] = _plain_of(c[j], c[j - m], f)
+                if f == 0:  # Y[j] = C[j] - Y[j-m]
+                    A[f, m, j] = (c[j] - A[f, m, j - m]) % 26
+                    S[f, m, j] = -S[f, m, j - m]
+                elif f == 1:  # Y[j] = Y[j-m] - C[j]
+                    A[f, m, j] = (A[f, m, j - m] - c[j]) % 26
+                    S[f, m, j] = S[f, m, j - m]
+                else:  # Y[j] = C[j] + Y[j-m]
+                    A[f, m, j] = (c[j] + A[f, m, j - m]) % 26
+                    S[f, m, j] = S[f, m, j - m]
+    return A, S, Z
+
+
+@fast
+def autokey_score(src, c, cp, cv, crib_at, A, S, Z, o, feed, f, m, slots, keys, counts, top):
+    """One arrangement and one autokey model: (crib letters that fit, crib letters actually tested).
+    o 0: autokey first, then move letters; o 1: move letters, then autokey. feed 1: plaintext feeds
+    the key; 0: ciphertext does. Letters the primer covers are free and count as fitting."""
+    n = len(cp)
+    if o == 1 and feed == 1:
+        for i in range(n):
+            j = src[cp[i]]
+            slots[i] = j % m
+            keys[i] = (S[f, m, j] * (cv[i] - A[f, m, j])) % 26
+        return best_slots(slots, keys, m, counts, top)
+    hits, tested = 0, 0
+    for i in range(n):
+        p = cp[i]
+        if o == 1:  # feed == 0
+            j = src[p]
+            if j < m:
+                hits += 1
+            else:
+                tested += 1
+                hits += Z[f, m, j] == cv[i]
+        elif feed == 0:
+            if p < m:
+                hits += 1
+            else:
+                tested += 1
+                hits += _plain_of(c[src[p]], c[src[p - m]], f) == cv[i]
+        else:
+            if p < m or crib_at[p - m] < 0:
+                hits += 1
+            else:
+                tested += 1
+                hits += _plain_of(c[src[p]], cv[crib_at[p - m]], f) == cv[i]
+    return hits, tested
+
+
+@fast
+def ta_batch(srcs, c, cp, cv, crib_at, A, S, Z, longest, least, out_hits, out_code):
+    """A transposition with autokey, every order, feed, family and primer length up to longest.
+    out_hits[a]: the best crib score where at least `least` crib letters are tested;
+    code = ((o * 2 + feed) * 3 + f) * (longest + 1) + m."""
+    n = len(cp)
+    slots = np.empty(n, np.int64)
+    keys = np.empty(n, np.int64)
+    counts = np.zeros((longest + 1, 26), np.int64)
+    top = np.zeros(longest + 1, np.int64)
+    src = np.empty(srcs.shape[1], np.int64)
+    for a in range(srcs.shape[0]):
+        for x in range(srcs.shape[1]):
+            src[x] = srcs[a, x]
+        h, code = -1, 0
+        for o in range(2):
+            for feed in range(2):
+                for f in range(3):
+                    for m in range(1, longest + 1):
+                        hits, tested = autokey_score(src, c, cp, cv, crib_at, A, S, Z, o, feed, f, m, slots, keys,
+                                                     counts, top)
+                        if tested >= least and hits > h:
+                            h, code = hits, ((o * 2 + feed) * 3 + f) * (longest + 1) + m
+        out_hits[a], out_code[a] = h, code
+
+
+@fast
+def screen_raw(y, maxp, cnt, big, raw):
+    """Position statistics of one text y (letters 0-25). raw[m] for m = 2..maxp: same-letter pairs
+    within the columns of period m (every m-th letter). Returns the same-letter-pair count of
+    adjacent bigrams (how often letter pairs repeat)."""
+    N = len(y)
+    for m in range(2, maxp + 1):
+        for x in range(m * 26):
+            cnt[x] = 0
+        tot = 0
+        for j in range(N):
+            k = (j % m) * 26 + y[j]
+            tot += cnt[k]
+            cnt[k] += 1
+        raw[m] = tot
+    d = 0
+    for j in range(N - 1):
+        b = y[j] * 26 + y[j + 1]
+        d += big[b]
+        big[b] += 1
+    for j in range(N - 1):
+        big[y[j] * 26 + y[j + 1]] = 0
+    return d
+
+
+@fast
+def screen_sample(c, count, seed, maxp, out_raw, out_d):
+    """The statistics of `count` random reorderings of c, for the null distribution."""
+    np.random.seed(seed)
+    N = len(c)
+    y = c.copy()
+    cnt = np.zeros(26 * (maxp + 1), np.int64)
+    big = np.zeros(676, np.int64)
+    raw = np.zeros(maxp + 1, np.int64)
+    for r in range(count):
+        for i in range(N - 1, 0, -1):
+            j = np.random.randint(0, i + 1)
+            y[i], y[j] = y[j], y[i]
+        out_d[r] = screen_raw(y, maxp, cnt, big, raw)
+        for m in range(maxp + 1):
+            out_raw[r, m] = raw[m]
+
+
+@fast
+def screen_score(raw, d, maxp, mean, sd, bmean, bsd):
+    """(strongest period z, its period, bigram z) from raw statistics."""
+    zbest, mbest = -1e9, 0
+    for m in range(2, maxp + 1):
+        z = (raw[m] - mean[m]) / sd[m]
+        if z > zbest:
+            zbest, mbest = z, m
+    return zbest, mbest, (d - bmean) / bsd
+
+
+@fast
+def screen_rows(srcs, c, maxp, mean, sd, bmean, bsd, out_z, out_m, out_b):
+    """For each arrangement, undo it (y[i] = c[src[i]]) and score the text in between."""
+    N = len(c)
+    y = np.empty(N, np.int64)
+    cnt = np.zeros(26 * (maxp + 1), np.int64)
+    big = np.zeros(676, np.int64)
+    raw = np.zeros(maxp + 1, np.int64)
+    for a in range(srcs.shape[0]):
+        for i in range(N):
+            y[i] = c[srcs[a, i]]
+        d = screen_raw(y, maxp, cnt, big, raw)
+        out_z[a], out_m[a], out_b[a] = screen_score(raw, d, maxp, mean, sd, bmean, bsd)
+
+
+@fast
+def screen_null(c, count, seed, maxp, mean, sd, bmean, bsd, out_z, out_b):
+    """The two scores for `count` random reorderings of c."""
+    np.random.seed(seed)
+    N = len(c)
+    y = c.copy()
+    cnt = np.zeros(26 * (maxp + 1), np.int64)
+    big = np.zeros(676, np.int64)
+    raw = np.zeros(maxp + 1, np.int64)
+    for r in range(count):
+        for i in range(N - 1, 0, -1):
+            j = np.random.randint(0, i + 1)
+            y[i], y[j] = y[j], y[i]
+        d = screen_raw(y, maxp, cnt, big, raw)
+        z, m, b = screen_score(raw, d, maxp, mean, sd, bmean, bsd)
+        out_z[r], out_b[r] = z, b

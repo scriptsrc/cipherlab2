@@ -72,6 +72,23 @@ Every word in the keyword lists as a column key at its own width (4 to 48 column
 
 Two keyword column orders in a row, then a repeating key: the classic Cold War hand cipher. After the quick searches, it pairs the 10,000 commonest words with each other (about an hour), then tries first keys in priority order (Kryptos words, theme words, then the commonest words) against every arrangement from the whole list as the second key, until time runs out. Each first key against the whole list takes about 15 seconds. Progress shows in the Hunt tab; finished first keys are listed in `double-done.txt`, so rerunning the same command resumes.
 
+### Transposition with autokey or a Quagmire (overnight)
+
+    .venv/bin/python -m cipherlab --hunt --mixed --hours 10 --out hunt-mixed
+
+The transposition searches above pair moving letters only with a plain repeating key. This one combines every keyword arrangement (all 1.77 million: standard and Myszkowski, written in rows or columns) with stronger substitutions, before or after moving the letters:
+
+* autokey, with plaintext or ciphertext feeding the key, in all three families, primers of 1 to 26 letters, in the ordinary and KRYPTOS alphabets. Every arrangement takes about 16 seconds in all;
+* a Quagmire with keyword alphabets (I, II, III, and IV against KRYPTOS), with a repeating key of every testable length. Each keyword takes about 17 seconds against every arrangement, so they go in priority order (Kryptos words, theme words, then the commonest words) until time is up.
+
+Progress shows in the Hunt tab, and finished keywords are listed in `mixed-done.txt`, so rerunning resumes. Without `--hunt`, `--mixed` runs autokey and the Kryptos and theme words in a few minutes.
+
+### Statistics screen between layers
+
+    .venv/bin/python -m cipherlab --screen
+
+The crib tests only recognise second layers someone wrote a check for. The screen asks a looser question of every keyword arrangement, assuming the letters were moved last: undo the move, and does the text in between look like a simpler cipher's output? A transposition never changes letter counts, so it measures two statistics that depend on position: a period signal (each column of some period looking like one alphabet, the mark of a repeating key) and a pair signal (letter pairs repeating more than chance, the mark of a simple substitution of English). Luck is judged by running the same statistics on four random reorderings of K4's letters for every arrangement, so "expected by luck" is a plain count. The top candidates also show their best crib score, so the two kinds of evidence can be compared. It takes about a minute, and `--hunt --mixed` runs it first and writes `screen.txt`. With only 97 letters the signals are weak: on K4 nothing stands out from luck, and the strongest period signal (AUTOTELISM, period 10) fits only 10–11 of the 24 known letters at that key length.
+
 ### SOE poem code
 
     .venv/bin/python -m cipherlab --poem-code 5 --any-order --out poem-5-any

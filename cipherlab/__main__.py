@@ -28,6 +28,9 @@ def main():
                         "then exit. WORDS is how many words make the key, e.g. 5 or 4,6 (default 5). "
                         "With --out, keeps summary.txt there and resumes from poem-done.txt")
     p.add_argument("--any-order", action="store_true", help="with --poem-code, take the words in any order, not just poem order")
+    p.add_argument("--screen", action="store_true",
+                   help="undo every keyword transposition of K4 and measure the text in between for signs of a "
+                        "repeating key or a simple substitution, against random reorderings; then exit")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
@@ -40,6 +43,10 @@ def main():
     h.add_argument("--chaocipher", action="store_true",
                    help="after the quick searches, test Chaocipher: every keyword alphabet pair, then a guided "
                         "search over any alphabets until time is up; resumes from chaocipher-done.txt")
+    h.add_argument("--mixed", action="store_true",
+                   help="after the quick searches, every keyword transposition with autokey, then with Quagmire "
+                        "alphabets keyword by keyword until time is up; resumes from mixed-done.txt. "
+                        "Without --hunt: autokey, and Quagmire with the Kryptos and theme words, then exit")
     h.add_argument("--texts", help="folder of .txt files to try as running keys, as well as the Kryptos texts")
     h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
     h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
@@ -50,7 +57,7 @@ def main():
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
         hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts,
                   narrowest_exhaustive=a.narrowest, clock=a.world_clock, double=a.double,
-                  chaocipher=a.chaocipher).run()
+                  chaocipher=a.chaocipher, mixed=a.mixed).run()
     elif a.world_clock:
         from . import kryptos, worldclock
 
@@ -77,6 +84,14 @@ def main():
         out = a.out if a.out != "hunt-results" else None
         print(poemcode.report(kryptos.K4, kryptos.CRIBS, log=lambda m: print(m, file=sys.stderr),
                               choose=choose, any_order=a.any_order, out=out))
+    elif a.screen:
+        from . import kryptos, screen
+
+        print(screen.screen(kryptos.K4, kryptos.CRIBS).report())
+    elif a.mixed:
+        from . import kryptos, mixed
+
+        print(mixed.report(kryptos.K4, kryptos.CRIBS, log=lambda m: print(m, file=sys.stderr)))
     elif a.chaocipher:
         from . import chaocipher, kryptos
 

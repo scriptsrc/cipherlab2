@@ -436,7 +436,7 @@ class Hunt:
     HEARTBEAT = 10
 
     def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
-                 narrowest_exhaustive=2, clock=None, double=False, chaocipher=False):
+                 narrowest_exhaustive=2, clock=None, double=False, chaocipher=False, mixed=False):
         self.text, self.cribs, self.out = text, cribs, Path(out_dir)
         self.deadline = time.time() + hours * 3600
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
@@ -444,6 +444,7 @@ class Hunt:
         self.narrowest = narrowest_exhaustive
         self.clock = clock  # path to a World Clock city file, or None
         self.chaocipher = chaocipher  # after the quick searches, Chaocipher: keyword alphabets, then a guided search
+        self.mixed = mixed  # after the quick searches, keyword transpositions with autokey and Quagmire alphabets
         self.double = double  # after the quick searches, pairs of keyword transpositions instead of every column order
         self.lock = threading.Lock()
         self.best: dict[str, Finding] = {}
@@ -616,6 +617,48 @@ class Hunt:
             ch.anneal(self.deadline, on_progress=update)
         update(ch, True)
 
+    def mixed_phase(self):
+        """Keyword transpositions with autokey, then with Quagmire alphabets keyword by keyword (see mixed.py)."""
+        from .mixed import Mixed
+
+        self.phase = "transposition with Quagmire or autokey"
+        self.log("Transposition with Quagmire or autokey: building the keyword arrangements (about a minute)")
+        mx = Mixed(self.text, self.cribs, self.workers, self.log, self.out / "mixed-done.txt")
+        seen = 0
+        last = [0.0]
+        busy = threading.Lock()  # worker threads report at once; one update at a time is enough
+
+        def update(mx, force=False):
+            nonlocal seen
+            if not busy.acquire(blocking=force):
+                return
+            try:
+                if not force and time.time() - last[0] < 2:
+                    return
+                last[0] = time.time()
+                with mx.lock:
+                    new, seen = mx.found[seen:], len(mx.found)
+                    progress = dict(mx.progress)
+                    bests = dict(mx.best)
+                    luck = mx.luck
+                tried = mx.tried()
+                for f in new + list(bests.values()):
+                    f.tried = tried
+                for f in new:
+                    self.record(f)
+                with self.lock:
+                    self.progress.update(progress)
+                    self.progress["transposition with Quagmire or autokey, luck"] = (
+                        f"{luck:,} more full matches luck explains (counted, not kept)")
+                    for k, f in bests.items():
+                        self.best[f"transposition with {k}"] = f
+                self.write_summary()
+            finally:
+                busy.release()
+
+        mx.run(self.deadline, update)
+        update(mx, True)
+
     def _module(self, name):
         import importlib
 
@@ -748,7 +791,9 @@ class Hunt:
                 self.double_columnar()
             if self.chaocipher and self.time_left() > 0:
                 self.chao()
-            other = self.double or self.chaocipher
+            if self.mixed and self.time_left() > 0:
+                self.mixed_phase()
+            other = self.double or self.chaocipher or self.mixed
             if not other and self.time_left() > 0:
                 self.exhaustive()
             if not other and self.time_left() > 0:
