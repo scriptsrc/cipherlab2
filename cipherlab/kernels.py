@@ -994,57 +994,122 @@ def screen_null(c, count, seed, maxp, mean, sd, bmean, bsd, out_z, out_b):
 
 
 @fast
-def slot_pairs(srcs, cp, longest):
-    """Which crib letters must agree under a repeating key, for every arrangement and key length m.
-
-    pairs[a, m, :count[a, m]] are crib letters (i, j) that share a key slot, each j with the last
-    i before it, for a key applied after moving letters. The extra last row is for a key applied
-    before, which is the same for every arrangement. Returns (pairs, count)."""
+def slot_counts(srcs, cp, longest):
+    """How many crib letters share a key slot with an earlier one, for every arrangement and key
+    length, with a key applied after moving letters. The extra last row is for a key applied before."""
     rows, n = srcs.shape[0], len(cp)
-    pairs = np.zeros((rows + 1, longest + 1, n, 2), np.uint8)
     count = np.zeros((rows + 1, longest + 1), np.uint8)
-    last = np.empty(longest + 1, np.int64)
     for a in range(rows + 1):
         for m in range(1, longest + 1):
-            last[:] = -1
-            k = 0
+            seen = 0
             for i in range(n):
-                s = (cp[i] if a == rows else srcs[a, cp[i]]) % m
-                if last[s] >= 0:
-                    pairs[a, m, k, 0], pairs[a, m, k, 1] = last[s], i
-                    k += 1
-                last[s] = i
-            count[a, m] = k
-    return pairs, count
+                bit = 1 << ((cp[i] if a == rows else srcs[a, cp[i]]) % m)
+                if seen & bit:
+                    count[a, m] += 1
+                seen |= bit
+    return count
 
 
 @fast
-def tq_full(srcs, cp, ca_rows, cv_rows, pairs, count, least, out):
-    """tq_batch for full matches only. A wrong key almost always fails on its first pair, so
-    stopping there is hundreds of times faster than scoring all the crib letters.
+def slot_index(srcs, cp, c, count, order, m, least):
+    """The first three pairs of crib letters that must agree under a key of length m, for each
+    arrangement where m needs testing: enough letters share slots, and no multiple of m is tested
+    (a key that fits at m fits at every multiple).
 
-    Fills out with (q, a, order, family, m) and returns how many there are, which may be more than
-    out holds. Variant Beaufort is left out: with a mixed alphabet it is Vigenère with the key negated."""
-    rows, n, found = srcs.shape[0], len(cp), 0
-    keys = np.empty((2, n), np.int64)
-    for q in range(ca_rows.shape[0]):
-        for a in range(rows):
-            for i in range(n):
-                c, p = ca_rows[q, srcs[a, cp[i]]], cv_rows[q, i]
-                keys[0, i], keys[1, i] = need_key(c, p, 0), need_key(c, p, 1)
-            for order in range(2):
-                r = rows if order == 0 else a
-                for m in range(1, count.shape[1]):
-                    if count[r, m] < least:
+    Returns (first, rest, rows). first = (i * n + j) * 676 + x * 26 + y: crib letters i and j share a
+    slot, and stand over ciphertext letters x and y. rest holds the next two pairs as
+    ((i * n + j), (x * 26 + y)); where there is no such pair it repeats one that always agrees."""
+    rows, n, longest = srcs.shape[0], len(cp), count.shape[1] - 1
+    first = np.empty(rows, np.int32)
+    rest = np.empty((rows, 4), np.uint16)
+    which = np.empty(rows, np.int32)
+    last = np.empty(m, np.int64)
+    got = 0
+    for a in range(rows):
+        r = rows if order == 0 else a
+        if count[r, m] < least:
+            continue
+        multiple = False
+        for k in range(2 * m, longest + 1, m):
+            if count[r, k] >= least:
+                multiple = True
+        if multiple:
+            continue
+        last[:] = -1
+        first[got] = 0
+        rest[got, :] = 0
+        k = 0
+        for j in range(n):
+            s = (cp[j] if order == 0 else srcs[a, cp[j]]) % m
+            i = last[s]
+            last[s] = j
+            if i >= 0 and k < 3:
+                ij = i * n + j
+                xy = c[srcs[a, cp[i]]] * 26 + c[srcs[a, cp[j]]]
+                if k == 0:
+                    first[got] = ij * 676 + xy
+                else:
+                    rest[got, 2 * k - 2], rest[got, 2 * k - 1] = ij, xy
+                k += 1
+        which[got] = a
+        got += 1
+    return first[:got], rest[:got], which[:got]
+
+
+@fast
+def _agrees(keys, slots_of, m, last):
+    """Whether crib letters that share a slot of a key of length m all need the same key letter."""
+    last[:m] = -1
+    for i in range(len(keys)):
+        s = slots_of[i] % m
+        if last[s] >= 0 and last[s] != keys[i]:
+            return False
+        last[s] = keys[i]
+    return True
+
+
+@fast
+def index_full(srcs, cp, c, count, order, m, least, groups, starts, rest, which, cpos, cv, out, found):
+    """Every full match among the arrangements in one slot_index, for each pair of alphabets.
+
+    groups: the distinct values of first; entries starts[g]:starts[g + 1] have groups[g].
+    cpos[q]: position of each letter in pair q's cipher alphabet; cv[q]: the crib letters' positions
+    in its plain alphabet. Adds (q, arrangement, order, family, key length) to out and returns the
+    new count, which may be more than out holds. Variant Beaufort is left out: with a mixed alphabet
+    it is Vigenere with the key negated."""
+    n, Q = len(cp), cpos.shape[0]
+    cd = np.empty((Q, 676), np.uint8)  # difference between two cipher letters
+    pd = np.empty((Q, 2, n * n), np.uint8)  # the difference two crib letters need: Vigenere, Beaufort
+    for q in range(Q):
+        for x in range(26):
+            for y in range(26):
+                cd[q, x * 26 + y] = (cpos[q, x] - cpos[q, y]) % 26
+        for i in range(n):
+            for j in range(n):
+                pd[q, 0, i * n + j] = (cv[q, i] - cv[q, j]) % 26
+                pd[q, 1, i * n + j] = (cv[q, j] - cv[q, i]) % 26
+    keys, slots, last = np.empty(n, np.int64), np.empty(n, np.int64), np.empty(m, np.int64)
+    for g in range(len(groups)):
+        ij, xy = groups[g] // 676, groups[g] % 676
+        for q in range(Q):
+            d = cd[q, xy]
+            for fam in range(2):
+                if d != pd[q, fam, ij]:
+                    continue
+                for e in range(starts[g], starts[g + 1]):
+                    if cd[q, rest[e, 1]] != pd[q, fam, rest[e, 0]] or cd[q, rest[e, 3]] != pd[q, fam, rest[e, 2]]:
                         continue
-                    for fam in range(2):
-                        fits = True
-                        for j in range(count[r, m]):
-                            if keys[fam, pairs[r, m, j, 0]] != keys[fam, pairs[r, m, j, 1]]:
-                                fits = False
-                                break
-                        if fits:
+                    a = which[e]
+                    for i in range(n):
+                        at = srcs[a, cp[i]]
+                        keys[i] = need_key(cpos[q, c[at]], cv[q, i], fam)
+                        slots[i] = cp[i] if order == 0 else at
+                    if not _agrees(keys, slots, m, last):
+                        continue
+                    r = srcs.shape[0] if order == 0 else a
+                    for k in range(1, m + 1):  # shorter keys that repeat to give this one
+                        if m % k == 0 and count[r, k] >= least and _agrees(keys, slots, k, last):
                             if found < len(out):
-                                out[found, 0], out[found, 1], out[found, 2], out[found, 3], out[found, 4] = q, a, order, fam, m
+                                out[found, 0], out[found, 1], out[found, 2], out[found, 3], out[found, 4] = q, a, order, fam, k
                             found += 1
     return found

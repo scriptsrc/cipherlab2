@@ -1,9 +1,15 @@
-"""Every keyword as the Quagmire alphabet, over K3's turned grids and rail fences: full matches only.
+"""Every keyword as the Quagmire alphabet, combined with a transposition: full matches only.
 
-mixed.py scores every key against all the known letters, so it can report near misses. Nearly
-every wrong key already fails at the first two letters that share a key slot, so a search that
-only wants keys fitting every known letter can stop there. That makes the whole keyword list
-(737,000 words, five Quagmires each, 22,188 arrangements) a matter of minutes instead of days.
+mixed.py scores every key against all the known letters, so it can report near misses. A search
+that only wants keys fitting every known letter can skip nearly all of that work:
+
+  * two known letters that share a key slot must need the same key letter, and only about 1 wrong
+    key in 26 passes even the first such check. So the arrangements are indexed by their first
+    check, and each alphabet looks up the few groups that pass, instead of reading every one;
+  * a key that fits at some length fits at its multiples, so only the longest are looked up.
+
+That makes the whole keyword list (737,000 words, five Quagmires each) practical over K3's turned
+grids and rail fences (22,188 arrangements) and over keyword columns (1.77 million).
 
 Words that give the same mixed alphabet are tried once. With an output folder, each finished
 batch of words is a line in sweep.jsonl, so an interrupted run resumes.
@@ -21,7 +27,7 @@ from .ciphers import keyed_alphabet
 from .double import KRYPTOS_WORDS
 from .hunt import LEAST, LONGEST
 
-BATCH = 1500  # words between progress lines and saved steps
+BATCH = 600  # words between progress lines and saved steps
 
 
 def distinct(words):
@@ -50,17 +56,21 @@ def reads(text, cribs):
 
 
 class Sweep:
-    def __init__(self, text, cribs, words=None, workers=None, log=print, out=None, least=LEAST):
+    def __init__(self, text, cribs, words=None, workers=None, log=print, out=None, least=LEAST, table=None, space=MX.GRID_SPACE):
+        """table and space are as for Mixed; by default, the turned grids and rail fences."""
         self.words = distinct(words) if words is not None else all_words()
-        self.mx = MX.Mixed(text, cribs, workers, log, alphabet_words=self.words, table=MX.grid_table(len(L.letters(text))),
-                           space=MX.GRID_SPACE)
+        self.mx = MX.Mixed(text, cribs, workers, log, alphabet_words=self.words, table=table or MX.grid_table(len(L.letters(text))),
+                           space=space)
         self.cribs, self.log, self.least = cribs, log, least
-        self.pairs, self.count = K.slot_pairs(self.mx.srcs, self.mx.cp, LONGEST)
         rows = len(self.mx.srcs)
-        shared = np.concatenate([np.repeat(self.count[-1:], rows, 0), self.count[:-1]]).astype(float)
-        shared = shared[:, 1:][shared[:, 1:] >= least]
-        self.tests = 2 * len(shared)  # keys' shapes tested for one pair of alphabets: 2 families each
-        self.luck = 2 * float((26.0 ** -shared).sum())  # full matches luck gives one pair of alphabets
+        self.count = K.slot_counts(self.mx.srcs, self.mx.cp, LONGEST)
+        shapes = np.bincount(self.count[:-1, 1:].ravel(), minlength=len(self.mx.cp)) + \
+            rows * np.bincount(self.count[-1, 1:], minlength=len(self.mx.cp))
+        shapes[:least] = 0  # too few letters share a slot to test
+        self.tests = 2 * int(shapes.sum())  # key shapes tested for one pair of alphabets, in 2 families
+        self.luck = 2 * float(shapes @ 26.0 ** -np.arange(len(shapes)))  # full matches luck gives one pair
+        with ThreadPoolExecutor(min(4, self.mx.workers)) as pool:  # each needs room to sort
+            self.index = [i for i in pool.map(self._index, [(o, m) for o in range(2) for m in range(1, LONGEST + 1)]) if i]
         self.done = 0  # words
         self.tabs = 0  # alphabet pairs
         self.hits = []  # (word, pair, arrangement, order, family, key length)
@@ -70,9 +80,18 @@ class Sweep:
             self.out.mkdir(parents=True, exist_ok=True)
             self._resume()
 
+    def _index(self, shape):
+        order, m = shape
+        first, rest, which = K.slot_index(self.mx.srcs, self.mx.cp, self.mx.c, self.count, order, m, self.least)
+        if not len(first):
+            return None
+        by = np.argsort(first, kind="stable")
+        groups, starts = np.unique(first[by], return_index=True)
+        return order, m, groups, np.append(starts, len(first)), rest[by], which[by]
+
     def _signature(self):
-        parts = [self.words, self.mx.text, str(X.letters_at(self.cribs)), self.least, LONGEST, self.mx.srcs.shape[0]]
-        return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
+        parts = [self.words, self.mx.text, str(X.letters_at(self.cribs)), self.least, LONGEST]
+        return hashlib.sha256(json.dumps(parts).encode() + self.mx.srcs.tobytes()).hexdigest()[:16]
 
     def _resume(self):
         self.file = self.out / "sweep.jsonl"
@@ -98,14 +117,16 @@ class Sweep:
 
     def _word(self, word):
         mx, tabs = self.mx, self._tables(word)
-        ca = np.array([t[6][mx.c] for t in tabs], np.int64)
+        cpos = np.array([t[6] for t in tabs], np.int64)
         cv = np.array([t[4][mx.plain] for t in tabs], np.int64)
         room = 1000
         while True:
             out = np.empty((room, 5), np.int64)
-            n = K.tq_full(mx.srcs, mx.cp, ca, cv, self.pairs, self.count, self.least, out)
+            n = 0
+            for order, m, groups, starts, rest, which in self.index:
+                n = K.index_full(mx.srcs, mx.cp, mx.c, self.count, order, m, self.least, groups, starts, rest, which, cpos, cv, out, n)
             if n <= room:
-                return len(tabs), [(word, *h) for h in out[:n].tolist()]
+                return len(tabs), [(word, *h) for h in sorted(set(map(tuple, out[:n].tolist())))]
             room = n
 
     def run(self, batches=None):
@@ -141,14 +162,27 @@ class Sweep:
         return sorted(found, key=lambda f: f.chance)
 
 
-def report(text, cribs, words=None, workers=None, log=print, out=None):
-    sw = Sweep(text, cribs, words, workers, log, out).run()
-    found = sw.findings()
-    strong = [f for f in found if f.chance < 1]
-    lines = ["Turned grids and rail fences with a Quagmire, every keyword as the alphabet (full matches only).", "",
+def keyword_table(n):
+    """Every keyword columnar arrangement, standard and Myszkowski, written in rows or columns."""
+    return *MX.build_table(L.keywords() + L.keywords_extra(), n), MX._keyword_name
+
+
+def report(text, cribs, words=None, workers=None, log=print, out=None, columns=False):
+    """The whole search as text: over keyword columns, or over turned grids and rail fences."""
+    if columns:
+        log("Building the keyword arrangements (about a minute)")
+        what, table, space = "Keyword columns", keyword_table(len(L.letters(text))), MX.SPACE
+    else:
+        what, table, space = "Turned grids and rail fences", None, MX.GRID_SPACE
+    sw = Sweep(text, cribs, words, workers, log, out, table=table, space=space).run()
+    found = sorted(sw.findings(), key=lambda f: -(f.fit if f.fit is not None else -9))
+    lines = [f"{what} with a Quagmire, every keyword as the alphabet (full matches only).", "",
              f"{sw.done:,} distinct alphabets, {len(sw.mx.srcs):,} arrangements, {sw.tests * sw.tabs:.3g} tests.",
              f"Full matches: {len(found)}. Luck alone would give about {sw.luck * sw.tabs:.2g}.",
-             f"Unlikely to be luck on their own: {len(strong)}.", ""]
+             f"Unlikely to be luck on their own: {sum(f.chance < 1 for f in found)}.",
+             f"Reading as English away from the clues (0.5 or more): {sum((f.fit or 0) >= 0.5 for f in found)}.", ""]
+    if found:
+        lines += ["Full matches, best reading first:" if len(found) <= 50 else "The 50 full matches that read best:"]
     for f in found[:50]:
         lines += ["  " + f.line(), "      " + f.text]
     text = "\n".join(lines).rstrip()
