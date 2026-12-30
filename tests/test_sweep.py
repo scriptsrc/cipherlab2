@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from cipherlab import hunt as H, kernels as K, kryptos as Y, mixed as MX, sweep as SW
+from cipherlab import hunt as H, kernels as K, kryptos as Y, kwcolumnar as KC, mixed as MX, sweep as SW
 from tests.test_hunt import CRIBS, P, move
 from tests.test_mixed import fits, quagmire_enc
 
@@ -37,6 +37,17 @@ def test_planted_answer_is_found_and_decrypted(plain, cipher, order, src):
     good = [f for f in sw.findings() if f.chance < 1 and fits(f.text)]
     assert any((f.params["plain"], f.params["cipher"], f.params["order"]) == (plain, cipher, order) for f in good)
     assert max(f.fit for f in good) > 0.6
+
+
+@pytest.mark.parametrize("order,inv", [(0, False), (1, True)])
+def test_planted_keyword_columns_are_found(order, inv):
+    words = ["CLOCK", "SHADOWFORCES", "PALIMPSEST", "UNDERGROUNDLOCATION"]
+    table = (*MX.build_table(words, 97), MX._keyword_name)
+    src, key = H.columnar_src(KC.keyword_order("SHADOWFORCES"), 97, inv=inv), [9, 4, 17, 0, 22, 13]
+    ct = move(quagmire_enc(P, "GNOMON", "", key), src) if order == 0 else quagmire_enc(move(P, src), "GNOMON", "", key)
+    sw = SW.Sweep(ct, CRIBS, ["EGYPT", "GNOMON"], table=table, space=MX.SPACE, **quiet).run()
+    good = [f for f in sw.findings() if f.chance < 1 and fits(f.text)]
+    assert any("keyed by SHADOWFORCES" in f.model and f.params["plain"] == "GNOMON" and f.space == MX.SPACE for f in good)
 
 
 def test_words_with_the_same_alphabet_are_tried_once():

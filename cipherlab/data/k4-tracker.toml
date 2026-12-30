@@ -99,6 +99,26 @@ date = 2026-12-27
 command = "--hunt --texts hunt-texts"
 
 [[tried]]
+id = "phrase-keys-27-29"
+model = "Phrase of 27-29 letters as a repeating key"
+verdict = "ruled out"
+scope = "Every 27-29 letter stretch of the Kryptos texts, the tableau and both World Clock lists, both directions, 3 families, 2 alphabets: 175,068 keys. text-key covers readable phrases from anywhere else."
+result = "Best 8/24."
+source = "--phrase-keys run"
+date = 2026-12-29
+command = "--phrase-keys"
+
+[[tried]]
+id = "text-key"
+model = "Any ordinary text as the key, repeating or running"
+verdict = "ruled out"
+scope = "One layer, 3 families, ordinary and KRYPTOS alphabets, text in English, French, German, Spanish or Italian, either direction. Not covered: other mixed alphabets, a transposition as well, or a key in code or full of abbreviations."
+result = "The clues give 13 and 11 key letters in a row, and all six versions read like random letters: best score -7.1, where 909 real English passages score -4.8 to -3.6."
+source = "--phrase-keys run"
+date = 2026-12-29
+command = "--phrase-keys"
+
+[[tried]]
 id = "berlin-clock-lamps"
 model = "Key read off the Mengenlehreuhr (set-theory clock) lamps"
 verdict = "ruled out"
@@ -301,6 +321,16 @@ date = 2026-12-29
 command = "--hunt --mixed --hours 10 --out hunt-mixed"
 
 [[tried]]
+id = "keyword-transposition-quagmire-all-words"
+model = "Keyword transposition with a Quagmire, every keyword as the alphabet"
+verdict = "ruled out"
+scope = "All 1,771,044 keyword arrangements (standard and Myszkowski, rows or columns), with all 737,000 keywords (595,412 distinct alphabets) as Quagmire I, II, III, and IV against KRYPTOS, testable key lengths up to 26, before or after. Full matches only."
+result = "112 full matches, where luck alone would give about 150. None reads as English: the best scores 0.10, where real text scores about 1."
+source = "--mixed --every-word run, 44 minutes on a Ryzen 7 5800X"
+date = 2026-12-29
+command = "--mixed --every-word --out hunt-column-words"
+
+[[tried]]
 id = "grid-transposition-autokey"
 model = "K3's turned grids or rail fences with autokey"
 verdict = "ruled out"
@@ -382,23 +412,36 @@ result = "grid-transposition-quagmire-all-words"
 id = "period-27-29"
 title = "Phrases of 27-29 letters as the key"
 why = "These are the only repeating-key lengths up to 48 that the clues leave open. Any phrase from a text fixes the whole key, so a match would stand out."
-first_step = "Cut every 27-29 letter stretch from the Kryptos texts and the city lists, and test each as a repeating key."
+first_step = "Done: phrase-keys-27-29 and text-key."
 related = ["repeating-key", "running-key-kryptos"]
 promise = 2
 clarity = 5
 effort = 1
-status = "open"
+status = "done"
+result = "phrase-keys-27-29"
 
 [[idea]]
 id = "running-key-books"
 title = "Running keys from books and speeches Sanborn used"
 why = "K3 paraphrases Howard Carter, and the 2025 letter names Egypt and the Berlin Wall. The Carter books are done (running-key-carter); Berlin Wall texts are not."
-first_step = "Add Berlin Wall speeches and documents (Kennedy 1963, Reagan 1987, the Schabowski press conference) to hunt-texts/ as .txt files, and rerun with --texts."
+first_step = "Done without needing the books: text-key shows that no ordinary text is the key on its own."
 related = ["running-key-kryptos", "running-key-carter"]
 promise = 3
 clarity = 5
 effort = 2
-status = "doing"
+status = "done"
+result = "text-key"
+
+[[idea]]
+id = "running-key-moved"
+title = "Running key from a book, with the letters also moved"
+why = "text-key rules out a text key only if no letters are moved. With a transposition as well, the key letters beside the clues are scattered and can't be read, so the texts themselves have to be tried."
+first_step = "Test the Kryptos texts, Carter's books and Berlin Wall speeches as running keys with every turned grid, rail fence and keyword arrangement, stopping at the first wrong letter."
+related = ["text-key", "running-key-kryptos", "running-key-carter", "turned-grids"]
+promise = 4
+clarity = 5
+effort = 2
+status = "open"
 
 [[idea]]
 id = "crib-checks-transpositions"
@@ -447,13 +490,14 @@ status = "open"
 [[idea]]
 id = "more-quagmire-words"
 title = "More alphabet words for transposition with a Quagmire"
-why = "Only the first 1,800 common words were tried, at about 17 seconds each. The full-match sweep was about 200 times faster than that method on the turned grids."
-first_step = "Extend sweep.py, which stops at a key's first wrong letter, from the turned grids to the keyword arrangements. Then the whole main list may fit in an overnight run."
+why = "Only the first 1,800 common words had been tried as alphabets."
+first_step = "Done: keyword-transposition-quagmire-all-words."
 related = ["keyword-transposition-quagmire"]
 promise = 3
 clarity = 3
 effort = 3
-status = "open"
+status = "done"
+result = "keyword-transposition-quagmire-all-words"
 
 [[idea]]
 id = "bigger-fractionation"
