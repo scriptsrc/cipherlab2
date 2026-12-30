@@ -28,7 +28,10 @@ def seed(s):
 
 @fast
 def climb_substitution(c, key, q, perturb):
-    """Swap pairs of key letters while that improves the score. Mutates key."""
+    """Swap pairs of key letters while that improves the score. Mutates key.
+
+    A swap only changes the letters where its two symbols occur, so only the four-letter windows
+    that touch those places are rescored: about 8 per occurrence, not the whole text."""
     for _ in range(perturb):
         i, j = np.random.randint(26), np.random.randint(26)
         key[i], key[j] = key[j], key[i]
@@ -36,21 +39,68 @@ def climb_substitution(c, key, q, perturb):
     p = np.empty(n, np.int64)
     for i in range(n):
         p[i] = key[c[i]]
-    best = score(p, q)
+    if n < 4:
+        return score(p, q)
+    # Where each symbol occurs, grouped by symbol.
+    starts = np.zeros(27, np.int64)
+    for k in range(n):
+        starts[c[k] + 1] += 1
+    for s in range(26):
+        starts[s + 1] += starts[s]
+    at = np.empty(n, np.int64)
+    fill = starts[:26].copy()
+    for k in range(n):
+        at[fill[c[k]]] = k
+        fill[c[k]] += 1
+    wins = np.empty(4 * n, np.int64)  # the windows a swap touches
+    stamp = np.zeros(n, np.int64)  # which swap last listed each window
+    ws = np.empty(n, np.float64)  # each window's score
+    trial = np.empty(4 * n, np.float64)
+    total = 0.0
+    for w in range(n - 3):
+        ws[w] = q[((p[w] * 26 + p[w + 1]) * 26 + p[w + 2]) * 26 + p[w + 3]]
+        total += ws[w]
+    windows = n - 3
+    best = total / windows
+    tick = 0
     improved = True
     while improved:
         improved = False
         for i in range(25):
             for j in range(i + 1, 26):
+                if starts[i] == starts[i + 1] and starts[j] == starts[j + 1]:
+                    continue  # neither symbol occurs: the swap changes nothing
+                tick += 1
+                nw = 0
+                for s in (i, j):
+                    for e in range(starts[s], starts[s + 1]):
+                        x = at[e]
+                        for w in range(max(0, x - 3), min(x, windows - 1) + 1):
+                            if stamp[w] != tick:
+                                stamp[w] = tick
+                                wins[nw] = w
+                                nw += 1
                 key[i], key[j] = key[j], key[i]
-                for k in range(n):
-                    p[k] = key[c[k]]
-                s = score(p, q)
-                if s > best + 1e-6:
-                    best, improved = s, True
+                for s in (i, j):
+                    for e in range(starts[s], starts[s + 1]):
+                        p[at[e]] = key[s]
+                delta = 0.0
+                for e in range(nw):
+                    w = wins[e]
+                    trial[e] = q[((p[w] * 26 + p[w + 1]) * 26 + p[w + 2]) * 26 + p[w + 3]]
+                    delta += trial[e] - ws[w]
+                s2 = (total + delta) / windows
+                if s2 > best + 1e-6:
+                    best, improved = s2, True
+                    total += delta
+                    for e in range(nw):
+                        ws[wins[e]] = trial[e]
                 else:
                     key[i], key[j] = key[j], key[i]
-    return best
+                    for s in (i, j):
+                        for e in range(starts[s], starts[s + 1]):
+                            p[at[e]] = key[s]
+    return score(p, q)
 
 
 @fast
