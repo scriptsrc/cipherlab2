@@ -1,0 +1,102 @@
+# Ideas
+
+Ideas for Cipherlab as a whole. Ideas for cracking Kryptos K4 itself are in the K4 tracker:
+`python -m cipherlab --tracker`.
+
+The thoughts are Claude's, from reading the code in December 2026. Nothing here has been prototyped except the tracker.
+
+| Order | Idea | Status | Depends on |
+|---|---|---|---|
+| 1 | [K4 tracker](#1-k4-tracker) | Done (PR #3) | |
+| 2 | [CyberChef ideas](#2-cyberchef-ideas) | Open | |
+| 3 | [More cipher types](#3-more-cipher-types) | Open | |
+| 4 | [Zodiac Z340](#4-zodiac-z340) | Open | |
+| 5 | [Graphics cards](#5-graphics-cards) | Open | |
+| 6 | [AI harness](#6-ai-harness) | Open | K4 tracker |
+| 7 | [Cluster](#7-cluster) | Open | A search worth days of computing |
+| 8 | [Deploy to the phoenix server](#8-deploy-to-the-phoenix-server) | Open | AI harness |
+
+**More computing power may not crack K4.** Only 24 letters are known. The 13–24 column searches already found more
+than 50,000 keys that fit all of them, all explained by luck. Faster hardware would mostly find more false matches, so
+narrower theories and better ways to judge the decrypted text come first. That is why graphics cards and the cluster
+are lower down.
+
+## 1. K4 tracker
+
+> Investigate a tracker of things we have tried for Kryptos-4 and maintain a sorted list of our next ideas.
+
+**Thoughts:** The most useful first step. Results were scattered across PR text, the README and the hunts' output
+folders. The tracker separates "ruled out" from "not found", which stops repeat work and shows where the gaps are.
+
+**Next step:** Done. Record each new K4 run in it, and start with its top idea: K3's turned grids combined with a
+Quagmire or autokey.
+
+## 2. CyberChef ideas
+
+> See if there are any ideas in GCHQ's CyberChef that are worth using like Shannon Entropy. The "Magic" mode looks kind
+> of neat.
+
+**Thoughts:** Magic is the better half. It tries decodings recursively and ranks the results. Cipherlab already peels
+nested encodings, so this would extend that to compression and more formats. Entropy is a small addition, most useful
+for bytes; for letters, the index of coincidence already does a similar job.
+
+**Next step:** List the formats Magic detects that Cipherlab doesn't, and add the common ones to the encodings solver.
+
+## 3. More cipher types
+
+> Build out our list of ciphers from here: https://www.cryptogram.org/resource-area/cipher-types/
+
+**Thoughts:** The best fit for the goal of learning about ciphers. Each cipher is a separate, testable piece of work.
+Standard 5×5 square ciphers can't be K4's last step, because K4 uses all 26 letters, so do these for their own sake.
+
+**Next step:** Start with Bifid, Trifid, Four-square, Two-square and Nihilist, then ADFGVX, which the README lists as a
+gap.
+
+## 4. Zodiac Z340
+
+> See if Qwen4 / Inkling2Mini can implement Zodiac Z340
+
+**Thoughts:** A great test, because the answer is known: homophonic substitution plus a diagonal transposition. It also
+fills a gap the README names. The models may have seen the published solution, so solving Z340 alone proves little.
+
+**Next step:** Make a few new ciphers built the same way with different text and keys, and score each model on those as
+well as on Z340.
+
+## 5. Graphics cards
+
+> Investigate whether graphics cards (RTX3060/RTX4080/RTX5080) could help instead of fully relying on CPU.
+
+**Thoughts:** Large batch searches, such as double columnar and Chaocipher, could suit them. The gain is unknown until
+measured, and the solvers would need a second version to maintain. See the note above about luck.
+
+**Next step:** Profile the slowest searches, port one, and check that it gives the same answers as the CPU version
+before comparing speed.
+
+## 6. AI harness
+
+> Investigate an AI harness to monitor progress from the tracker and come up with new ideas and distribute work to the
+> cluster.
+
+**Thoughts:** Promising now that the tracker exists; without it, an AI would keep suggesting things already tried. It
+doesn't need the cluster to be useful. The main risk is mistaking luck for a result.
+
+**Next step:** Start small, on one computer: read the tracker, propose one new test, and have a person approve it. Every
+new search should find a planted answer before its K4 result counts.
+
+## 7. Cluster
+
+> Investigate clustering abilities to distribute jobs across mac computers and windows gaming PCs.
+
+**Thoughts:** Several long searches already split into parts and can resume, so a simple shared job queue may be enough.
+It's only worth building once a search deserves days of computing. Hunts now work on Windows as well as macOS.
+
+**Next step:** Before building anything, split one search by hand across two computers and merge the results.
+
+## 8. Deploy to the phoenix server
+
+> Deploy to AI harness to phoenix server
+
+**Thoughts:** This has to wait for the harness. Cipherlab's web server has no login, so don't expose it to a network as
+it is.
+
+**Next step:** None until the harness runs well on one computer.
