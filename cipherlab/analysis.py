@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import cribs as X, encodings, lang as L
+from . import cribs as X, encodings, lang as L, polybius
 
 RANDOM_IC = 1 / 26
 
@@ -29,6 +29,7 @@ class Report:
     arr: np.ndarray
     symbols: dict = field(default_factory=dict)  # symbol -> stand-in letter
     tokens: np.ndarray | None = None  # more than 26 symbols: each position as a symbol number
+    numbers: np.ndarray | None = None  # a Nihilist cipher's numbers
     names: list = field(default_factory=list)  # symbol number -> how it is written
     layers: list = field(default_factory=list)
     data: bytes | None = None  # unreadable bytes, for XOR
@@ -146,6 +147,13 @@ def _use_cribs(r, text):
 def _analyze(raw: str, only_lang=None) -> Report:
     raw = raw.strip()
     r = Report(raw, L.fold(raw), L.letters(raw))
+    # Checked before the encodings: Nihilist numbers can pass for decimal character codes,
+    # and ADFGVX letters for Base32.
+    numbers = polybius.nihilist_numbers(raw)
+    if numbers is not None and polybius.nihilist_period(numbers):
+        return _explain_nihilist(r, numbers)
+    if polybius.adfgvx_shape(raw):
+        return _explain_adfgvx(r)
     r.layers = encodings.peel(raw)
     visible = [c for c in raw if not c.isspace()]
 
@@ -198,6 +206,38 @@ def _analyze(raw: str, only_lang=None) -> Report:
     r.natural = max(((l, cosine(r.freq, L.UNI[l])) for l in langs), key=lambda t: t[1])
     r.shifted = max(((l, k, cosine(np.roll(r.freq, -k), L.UNI[l])) for l in langs for k in range(1, 26)), key=lambda t: t[2])
     _explain(r, n, langs)
+    return r
+
+
+def _explain_nihilist(r, x):
+    m = polybius.nihilist_period(x)
+    r.numbers, r.arr, r.text, r.freq = x, np.zeros(0, np.uint8), "", np.zeros(26)
+    r.facts += [
+        f"It is {len(x)} numbers from {x.min()} to {x.max()}, and none ends in 1. That is what adding two numbers whose "
+        "digits are 1 to 5 gives: a letter's row and column in a 5×5 square, plus a key letter's.",
+        f"Taking every {ordinal(m)} number, rows and columns each vary by at most 4, as they must under a {m}-letter key." if m > 1
+        else "Rows and columns each vary by at most 4 throughout, so the key may be a single letter.",
+    ]
+    r.suggestions = [Suggestion("nihilist", "Nihilist substitution", 0.97,
+        "The Russian Nihilists' cipher of the 1880s: square numbers plus a repeating key, added without carrying over.")]
+    return r
+
+
+def _explain_adfgvx(r):
+    s = L.to_text(r.arr)
+    heads = "ADFGVX" if "V" in s else "ADFGX"
+    n = len(s)
+    r.freq = np.bincount(r.arr, minlength=26) / n
+    r.ic, r.periodic, r.repeats = ic(r.arr), periodic_ic(r.arr), find_repeats(s)
+    r.facts += [
+        f"It uses only the letters {' '.join(heads)}. Those are the row and column labels of the German army's "
+        f"{len(heads)}×{len(heads)} square of 1918, chosen because they sound different in Morse code.",
+        f"Each pair of them stands for one letter, so the {n} letters hide {n // 2} of plaintext. The pairs were then "
+        "split up by a columnar transposition.",
+    ]
+    r.suggestions = [Suggestion("adfgvx", heads, 0.97,
+        "Tries every number of columns, putting the columns in the order that makes the letter pairs repeat most, then "
+        "solves the square as a simple substitution.")]
     return r
 
 

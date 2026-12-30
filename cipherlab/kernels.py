@@ -1090,3 +1090,52 @@ def anneal_delastelle(c, key, kind, period, q, steps, t0):
                 best = s
                 key[:] = cur
     return best
+
+
+@fast
+def pair_ic(c, order, size, p, cnt):
+    """Undo a columnar transposition, then the index of coincidence of the letter pairs
+    (ADFGVX: each pair is one cell of the square)."""
+    uncolumn(c, order, p)
+    cnt[:] = 0
+    m = len(c) // 2
+    for i in range(m):
+        cnt[p[2 * i] * size + p[2 * i + 1]] += 1
+    t = 0
+    for v in cnt:
+        t += v * (v - 1)
+    return t / max(m * (m - 1), 1)
+
+
+@fast
+def anneal_pairs(c, order, size, steps, t0):
+    """Simulated annealing over column orders, by the letter pairs' index of coincidence.
+    Mutates order to the best found."""
+    k = len(order)
+    p, cnt = np.empty(len(c), np.int64), np.zeros(size * size, np.int64)
+    cur = order.copy()
+    trial = cur.copy()
+    s = best = pair_ic(c, cur, size, p, cnt)
+    for step in range(steps):
+        t = t0 * (1 - step / steps) + 1e-6
+        trial[:] = cur
+        i, j = np.random.randint(k), np.random.randint(k)
+        if np.random.randint(3) == 0 and i != j:  # move one column elsewhere
+            v = trial[i]
+            if i < j:
+                for x in range(i, j):
+                    trial[x] = trial[x + 1]
+            else:
+                for x in range(i, j, -1):
+                    trial[x] = trial[x - 1]
+            trial[j] = v
+        else:
+            trial[i], trial[j] = trial[j], trial[i]
+        s2 = pair_ic(c, trial, size, p, cnt)
+        if s2 > s or np.random.random() < np.exp((s2 - s) / t):
+            cur[:] = trial
+            s = s2
+            if s > best:
+                best = s
+                order[:] = cur
+    return best

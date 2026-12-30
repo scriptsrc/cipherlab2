@@ -117,3 +117,13 @@ async def test_hunt_tab_follows_a_run_folder(tmp_path):
         app.query_one(TabbedContent).active = "hunt"
         await wait(pilot, lambda: "THISISTHEANSWER" in str(app.query_one("#huntview").render()))
         assert app.query_one("#huntdir").value == str(tmp_path / "hunt-a")
+
+
+@pytest.mark.parametrize("sample,start", [("nihilist", "ITWASTHEBESTOFTIMES"), ("adfgvx", "CALLMEISHMAEL"), ("bifid", "ALICEWAS")])
+async def test_square_ciphers_in_the_interface(sample, start):
+    app = CipherLab(sample)
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        await pilot.press("ctrl+g")  # these attacks take longer than the others
+        await wait(pilot, lambda: app.shown and not app.running and not app.dirty, seconds=180)
+        assert app.shown[0][1].text.startswith(start)

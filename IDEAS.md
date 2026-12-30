@@ -9,7 +9,7 @@ The thoughts are Claude's, from reading the code in December 2026. Nothing here 
 |---|---|---|---|
 | 1 | [K4 tracker](#1-k4-tracker) | Done (PR #3) | |
 | 2 | [CyberChef ideas](#2-cyberchef-ideas) | Decoder ranking and common formats built | |
-| 3 | [More cipher types](#3-more-cipher-types) | Open | |
+| 3 | [More cipher types](#3-more-cipher-types) | Started (PRs #8, #9) | |
 | 4 | [Zodiac Z340](#4-zodiac-z340) | Open | |
 | 5 | [Graphics cards](#5-graphics-cards) | Open | |
 | 6 | [AI harness](#6-ai-harness) | Open | K4 tracker |
@@ -87,8 +87,11 @@ operations, useful for checking idea 3's results.
 **Thoughts:** The best fit for the goal of learning about ciphers. Each cipher is a separate, testable piece of work.
 Standard 5×5 square ciphers can't be K4's last step, because K4 uses all 26 letters, so do these for their own sake.
 
-**Next step:** Start with Bifid, Trifid, Four-square, Two-square and Nihilist, then ADFGVX, which the README lists as a
-gap.
+**Done so far:** Bifid, Trifid, Four-square and Two-square (PR #8); Nihilist substitution, ADFGX and ADFGVX (PR #9).
+Each can be encrypted and cracked without the key, and the analysis suggests it from the text's fingerprint.
+
+**Next step:** The fractionated Morse family (Fractionated Morse, Morbit, Pollux), then transpositions that are quick to
+add next to the existing ones (AMSCO, Redefence, Cadenus, Nicodemus), then Porta and Ragbaby.
 
 ## 4. Zodiac Z340
 
