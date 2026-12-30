@@ -301,6 +301,26 @@ date = 2026-12-29
 command = "--hunt --mixed --hours 10 --out hunt-mixed"
 
 [[tried]]
+id = "grid-transposition-autokey"
+model = "K3's turned grids or rail fences with autokey"
+verdict = "ruled out"
+scope = "22,188 arrangements: every turned grid (one or two turns, rows of 2-48, either direction) and rail fence, each also undone the other way. Plaintext or ciphertext feeding the key, primers of 1-26 letters, before or after, 3 families, 2 alphabets."
+result = "No full match. Best 21/24."
+source = "--grid-mixed run"
+date = 2026-12-30
+command = "--grid-mixed"
+
+[[tried]]
+id = "grid-transposition-quagmire"
+model = "K3's turned grids or rail fences with a Quagmire"
+verdict = "no match"
+scope = "The same 22,188 arrangements, with the 118 Kryptos and theme words as alphabets (Quagmire I, II, III, and IV against KRYPTOS), testable key lengths, before or after. Other words untested."
+result = "No full match: ruled out for those alphabet words only. Best 22/24 (SHADOW and KRYPTOS, a 16-letter key). The statistics screen over the same arrangements shows nothing beyond luck."
+source = "--grid-mixed run"
+date = 2026-12-30
+command = "--grid-mixed"
+
+[[tried]]
 id = "screen"
 model = "Statistics of the text under a keyword transposition"
 verdict = "no match"
@@ -328,10 +348,22 @@ command = "--crib-checks"
 id = "grids-strong-substitution"
 title = "K3's turned grids with a Quagmire or autokey"
 why = "This joins the two methods Sanborn is known to have used. Turned grids were only paired with a plain repeating key; Quagmire and autokey were only paired with keyword columns."
-first_step = "Feed the turned grids and rail fences into mixed.py in place of the keyword arrangements."
+first_step = "Done: grid-transposition-autokey and grid-transposition-quagmire."
 related = ["turned-grids", "keyword-transposition-autokey", "keyword-transposition-quagmire"]
 promise = 5
 clarity = 4
+effort = 2
+status = "done"
+result = "grid-transposition-autokey"
+
+[[idea]]
+id = "grid-quagmire-all-words"
+title = "Every keyword as the Quagmire alphabet under K3's turned grids"
+why = "Only the 118 Kryptos and theme words have been tried as alphabets with the turned grids. The 297,000-word main list takes about 33 hours on this laptop (0.4 s per word), or about 7 hours on 64 cores."
+first_step = "Add a resumable hunt phase that runs grid_search over the word list, as --mixed does for keyword columns."
+related = ["grid-transposition-quagmire"]
+promise = 3
+clarity = 3
 effort = 2
 status = "open"
 

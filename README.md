@@ -93,6 +93,12 @@ The transposition searches above pair moving letters only with a plain repeating
 
 Progress shows in the Hunt tab, and finished keywords are listed in `mixed-done.txt`, so rerunning resumes. Without `--hunt`, `--mixed` runs autokey and the Kryptos and theme words in a few minutes.
 
+### K3's turned grids with autokey or a Quagmire
+
+    .venv/bin/python -m cipherlab --grid-mixed
+
+The same autokey and Quagmire tests, over K3's kind of transposition instead of keyword columns: every turned grid the hunt knows (one or two turns, rows of 2 to 48, either direction) and every rail fence, each also undone the other way. That is 22,188 arrangements, so autokey takes under a second and the Kryptos and theme words as Quagmire alphabets take under a minute. The hunt runs it in its quick phase.
+
 ### Statistics screen between layers
 
     .venv/bin/python -m cipherlab --screen

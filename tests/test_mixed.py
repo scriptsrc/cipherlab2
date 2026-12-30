@@ -87,3 +87,37 @@ def test_resume_skips_finished_work(tmp_path):
     again.run()
     assert not again.found and again.tried() > 0
     assert np.isfinite(again.tried())
+
+
+# ---- K3's turned grids and rail fences in place of keyword columns ----
+
+def grid_found(ct, alphabet_words=()):
+    found = MX.grid_search(ct, CRIBS, alphabet_words=list(alphabet_words), workers=2)
+    return [f for f in found if f.full and f.chance < 1 and fits(f.text) and f.space == MX.GRID_SPACE]
+
+
+def test_grid_table_holds_every_named_transposition_both_ways():
+    rows, names, describe = MX.grid_table(97)
+    assert len(rows) == 2 * len(names) == 2 * len(H.transpositions(97))
+    assert all(sorted(r.tolist()) == list(range(97)) for r in rows[::997])
+    assert describe(names[5], True).endswith("undone the other way")
+
+
+def test_double_turned_grid_then_plaintext_autokey():
+    ct = autokey_enc(move(P, H.turning_src(97, 14, 1, 8, 0)), "KRYPTOS", True)
+    hits = grid_found(ct)
+    assert any(f.params["feed"] == 1 and "rows of 14 clockwise, then rows of 8" in f.model for f in hits)
+
+
+def test_quagmire_three_then_rail_fence():
+    key = [9, 4, 17, 0, 22, 13]
+    ct = move(quagmire_enc(P, "ABSCISSA", "ABSCISSA", key), H.rail_src(97, 5, 3))
+    hits = grid_found(ct, ["ABSCISSA"])
+    assert any(f.params["plain"] == f.params["cipher"] == "ABSCISSA" and "rail fence, 5 rails, offset 3" in f.model
+               for f in hits)
+
+
+def test_grids_on_random_text_find_nothing_unlikely():
+    rng = np.random.default_rng(7)
+    ct = "".join(chr(65 + x) for x in rng.integers(0, 26, 97))
+    assert not grid_found(ct, ["ABSCISSA", "GNOMON"])

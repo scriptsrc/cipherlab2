@@ -33,6 +33,9 @@ def main():
     p.add_argument("--screen", action="store_true",
                    help="undo every keyword transposition of K4 and measure the text in between for signs of a "
                         "repeating key or a simple substitution, against random reorderings; then exit")
+    p.add_argument("--grid-mixed", action="store_true",
+                   help="test K4 as K3's turned grids or rail fences combined with an autokey or a Quagmire "
+                        "(Kryptos and theme words as alphabets), then exit")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
@@ -94,10 +97,10 @@ def main():
         from . import kryptos, screen
 
         print(screen.screen(kryptos.K4, kryptos.CRIBS).report())
-    elif a.mixed:
+    elif a.mixed or a.grid_mixed:
         from . import kryptos, mixed
 
-        print(mixed.report(kryptos.K4, kryptos.CRIBS, log=lambda m: print(m, file=sys.stderr)))
+        print(mixed.report(kryptos.K4, kryptos.CRIBS, log=lambda m: print(m, file=sys.stderr), grids=a.grid_mixed))
     elif a.chaocipher:
         from . import chaocipher, kryptos
 

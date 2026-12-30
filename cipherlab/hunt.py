@@ -532,6 +532,7 @@ class Hunt:
                          ("Hill matrices", lambda: self._module("hill")),
                          ("progressive, number and seed-grown keys", lambda: self._module("keystreams")),
                          ("keyword columnar", lambda: self._module("kwcolumnar")),
+                         ("turned grids with Quagmire or autokey", self._grid_mixed),
                          *((("World Clock", self._world_clock),) if self.clock else ()),
                          ("crib checks", self._crib_checks)):
             t = time.time()
@@ -673,6 +674,11 @@ class Hunt:
         clocks = [self.clock] if self.clock else []
         return [dataclasses.replace(f, space=f"crib check: {group}")
                 for group, _, _, res in robust.run(self.text, self.cribs, clocks, log=self.log) for f in res]
+
+    def _grid_mixed(self):
+        from . import mixed
+
+        return mixed.grid_search(self.text, self.cribs, workers=self.workers)
 
     def _themes(self):
         from . import themes
