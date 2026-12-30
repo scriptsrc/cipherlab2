@@ -105,6 +105,10 @@ Progress shows in the Hunt tab, and finished keywords are listed in `mixed-done.
 
 The same autokey and Quagmire tests, over K3's kind of transposition instead of keyword columns: every turned grid the hunt knows (one or two turns, rows of 2 to 48, either direction) and every rail fence, each also undone the other way. That is 22,188 arrangements, so autokey takes under a second and the Kryptos and theme words as Quagmire alphabets take under a minute. The hunt runs it in its quick phase.
 
+    .venv/bin/python -m cipherlab --grid-mixed --every-word --out hunt-grid-words
+
+This tries all 737,000 keywords as the Quagmire alphabet over the same arrangements. It looks only for keys that fit every known letter and drops a key at its first wrong one, so it takes under half an hour on 8 cores, but it doesn't report near misses. Words that give the same alphabet are tried once. With `--out`, rerunning resumes.
+
 ### Statistics screen between layers
 
     .venv/bin/python -m cipherlab --screen
@@ -182,6 +186,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
 - `hunt.py` holds the exact searches against known plaintext, and the long run
 - `tracker.py` prints the K4 tracker, `data/k4-tracker.toml`
+- `sweep.py` tries every keyword as a Quagmire alphabet, for full matches only
 - `huntview.py` reads a hunt's output folder for the Hunt tab
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts

@@ -36,6 +36,9 @@ def main():
     p.add_argument("--grid-mixed", action="store_true",
                    help="test K4 as K3's turned grids or rail fences combined with an autokey or a Quagmire "
                         "(Kryptos and theme words as alphabets), then exit")
+    p.add_argument("--every-word", action="store_true",
+                   help="with --grid-mixed, use every keyword as the Quagmire alphabet, looking only for full matches. "
+                        "With --out, keeps summary.txt there and resumes from sweep.jsonl")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
@@ -97,6 +100,11 @@ def main():
         from . import kryptos, screen
 
         print(screen.screen(kryptos.K4, kryptos.CRIBS).report())
+    elif a.grid_mixed and a.every_word:
+        from . import kryptos, sweep
+
+        out = a.out if a.out != "hunt-results" else None
+        print(sweep.report(kryptos.K4, kryptos.CRIBS, workers=a.workers, log=lambda m: print(m, file=sys.stderr, flush=True), out=out))
     elif a.mixed or a.grid_mixed:
         from . import kryptos, mixed
 
