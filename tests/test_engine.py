@@ -86,7 +86,7 @@ def test_layers_then_caesar():
     ("01001000 01101001 00100001", b"Hi!"), ("72 101 108 108 111", b"Hello"),
 ])
 def test_encodings(text, want):
-    assert encodings.decode_once(text)[1] == want
+    assert encodings.peel(text)[0][1] == want
 
 
 @pytest.mark.parametrize("text", ["", " ", "A", "?!", "HELLO", "1", "😀😀😀", "aaaaaaaaaaaaaaaaaaaaaaaa", "ñandú", "....", "== ==",

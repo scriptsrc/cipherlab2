@@ -149,7 +149,8 @@ def _analyze(raw: str, only_lang=None) -> Report:
     r.layers = encodings.peel(raw)
     visible = [c for c in raw if not c.isspace()]
 
-    many = tokenize(raw) if not r.layers or encodings.printable(r.layers[-1][1]) is None else None
+    # One layer ending in unreadable bytes may be a mistake: a many-symbol cipher can look like Base64.
+    many = tokenize(raw) if not r.layers or len(r.layers) == 1 and encodings.printable(r.layers[0][1]) is None else None
     if many:
         return _explain_tokens(r, *many)
 

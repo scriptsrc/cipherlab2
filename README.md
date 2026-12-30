@@ -20,8 +20,14 @@ The web server listens on localhost only and has no login. Don't expose it to a 
 Caesar, Atbash, affine, simple substitution (including invented symbols), homophonic substitution (several symbols per letter,
 like the Zodiac Killer's 408 cipher; needs roughly 250 symbols of text), Vigenère and Beaufort (with a keyed alphabet if
 you know the keyword), Playfair (reliably from about 150 letters,
-shorter if the keyword is a dictionary word), columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (Base64,
-Base32, hex, binary, decimal, Morse, Bacon, A1Z26). Languages: English, French, German, Spanish, Italian.
+shorter if the keyword is a dictionary word), columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (see below). Languages: English, French, German, Spanish, Italian.
+
+### Encodings
+
+Hex (and hex dumps), binary, octal, decimal, Base32, Base58, Base64, Base85, Morse, Bacon, A1Z26, URL and Unicode escapes,
+HTML entities, quoted-printable, and gzip, zlib, deflate, bzip2, xz and single-file zip data inside any of them. Several
+can fit the same text, so every one that fits is tried, up to 6 layers deep, and the chain that ends in the most readable
+text wins. Compressed data that would expand past 1 MB is left alone.
 
 ## Known plaintext and Kryptos K4
 
@@ -165,6 +171,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `analysis.py` measures the text and ranks suggestions, with reasons
 - `solvers.py` holds the attacks: one generator per cipher. Add one here and list it in `SOLVERS`
 - `kernels.py` holds the hot loops, compiled by numba, which release Python's lock so threads use every core
+- `encodings.py` undoes encodings: add a decoder to `TEXT` or `BYTES`
 - `lang.py` scores how much letters look like a language
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
 - `hunt.py` holds the exact searches against known plaintext, and the long run
