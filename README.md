@@ -20,7 +20,7 @@ The web server listens on localhost only and has no login. Don't expose it to a 
 Caesar, Atbash, affine, simple substitution (including invented symbols), homophonic substitution (several symbols per letter,
 like the Zodiac Killer's 408 cipher; needs roughly 250 symbols of text), Vigenère and Beaufort (with a keyed alphabet if
 you know the keyword), Playfair (reliably from about 150 letters,
-shorter if the keyword is a dictionary word), Delastelle's Bifid, Trifid, Four-square and Two-square (see below), columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (see below). Languages: English, French, German, Spanish, Italian.
+shorter if the keyword is a dictionary word), Delastelle's Bifid, Trifid, Four-square and Two-square (see below), Nihilist substitution, ADFGX and ADFGVX, columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (see below). Languages: English, French, German, Spanish, Italian.
 
 ### Encodings
 
@@ -45,6 +45,18 @@ None needs the keyword: each attack starts from random squares and swaps cells w
 Trifid also need the period, which is found by a short attack at every period from 2 to 20. The squares have 25 cells,
 so their ciphertext has no J, which is how the analysis spots them. If you know the keyword, enter it in the alphabet
 box (for Four-square and Two-square, two keywords separated by a comma).
+
+## Nihilist and ADFGVX
+
+- **Nihilist substitution:** each letter becomes its row and column in a 5×5 square, as a number from 11 to 55, and
+  a repeating key's numbers are added (37 106 62…). Within each key position rows and columns can only vary by 4,
+  which gives away the key length and nearly all of the key, leaving a simple substitution. Cracked from about 80
+  numbers, in a second.
+- **ADFGX and ADFGVX:** each letter (and, in ADFGVX, digit) becomes two of the letters A D F G V X, its row and column
+  in a 5×5 or 6×6 square, and the result goes through a columnar transposition. The attack tries every number of
+  columns up to 20, putting them in the order that makes the letter pairs repeat most, then solves the square as a
+  simple substitution. About 150 letters of plaintext (300 of ciphertext), in seconds. With an even number of columns
+  beyond 12 it may fail.
 
 ## Known plaintext and Kryptos K4
 
@@ -201,7 +213,7 @@ To follow a hunt, open the app's **Hunt** tab (tab 5). It finds output folders i
 every 2 seconds: whether the run is still going, any full match luck can't explain, each width of the every-order
 search with progress inside the parts still running, a rough time left, and the best result in each space.
 
-Hill, ADFGVX, double transposition, Enigma and
+Hill, double transposition, Enigma and
 ciphers that combine homophones with transposition (Zodiac's 340) are not covered.
 
 ## How it is laid out
@@ -209,6 +221,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `analysis.py` measures the text and ranks suggestions, with reasons
 - `solvers.py` holds the attacks: one generator per cipher. Add one here and list it in `SOLVERS`
 - `delastelle.py` holds the Bifid, Trifid, Four-square and Two-square attacks, added to `SOLVERS`
+- `polybius.py` holds the Nihilist and ADFGVX attacks, added to `SOLVERS`
 - `kernels.py` holds the hot loops, compiled by numba, which release Python's lock so threads use every core
 - `encodings.py` undoes encodings: add a decoder to `TEXT` or `BYTES`
 - `lang.py` scores how much letters look like a language

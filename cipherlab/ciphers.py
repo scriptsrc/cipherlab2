@@ -180,3 +180,53 @@ def trifid(text, cube, period=5, decrypt=False):
             flat = [t[d] for d in range(3) for t in coords]
             out += [cube[flat[j] * 9 + flat[j + 1] * 3 + flat[j + 2]] for j in range(0, len(flat), 3)]
     return "".join(out)
+
+
+def nihilist(text, square, key):
+    """The Russian Nihilists' cipher (1880s): each letter becomes its row and column in a
+    5x5 square, as a two-digit number, and the key's numbers are added in ordinary sums."""
+    num = lambda c: (square.index(c) // 5 + 1) * 10 + square.index(c) % 5 + 1
+    s = "".join(c if c in square else "I" if c == "J" else "" for c in to_text(letters(text)))
+    k = [num(c if c in square else "I") for c in to_text(letters(key))]
+    return " ".join(str(num(c) + k[i % len(k)]) for i, c in enumerate(s))
+
+
+def unnihilist(numbers, square, key):
+    num = lambda c: (square.index(c) // 5 + 1) * 10 + square.index(c) % 5 + 1
+    k = [num(c if c in square else "I") for c in to_text(letters(key))]
+    out = []
+    for i, x in enumerate(int(t) for t in numbers.split()):
+        v = x - k[i % len(k)]
+        out.append(square[(v // 10 - 1) * 5 + v % 10 - 1])
+    return "".join(out)
+
+
+def adfgvx_square(word):
+    """36 cells: the keyword's letters, each of A-J followed by its digit (A1 ... J0), then the rest."""
+    out = []
+    for c in keyed_alphabet(word):
+        out.append(c)
+        if c <= "J":
+            out.append("1234567890"["ABCDEFGHIJ".index(c)])
+    return "".join(out)
+
+
+def adfgvx(text, square, word, decrypt=False):
+    """The German army's field cipher of 1918: each symbol becomes two of A D F G V X (row
+    and column of a 6x6 square, or A D F G X and 5x5), then a columnar transposition."""
+    heads = "ADFGVX" if len(square) == 36 else "ADFGX"
+    size = len(heads)
+    order = key_order(fold(word))
+    if not decrypt:
+        s = "".join(c for c in fold(text) if c in square or (c == "J" and size == 5))
+        s = s.replace("J", "I") if size == 5 else s
+        pairs = "".join(heads[square.index(c) // size] + heads[square.index(c) % size] for c in s)
+        return "".join(pairs[c :: len(word)] for c in order)
+    s = "".join(c for c in fold(text) if c in heads)
+    n, w = len(s), len(word)
+    lengths = [len(range(c, n, w)) for c in range(w)]
+    grid, at = [None] * w, 0
+    for c in order:
+        grid[c], at = s[at : at + lengths[c]], at + lengths[c]
+    pairs = "".join(grid[i % w][i // w] for i in range(n))
+    return "".join(square[heads.index(a) * size + heads.index(b)] for a, b in zip(pairs[::2], pairs[1::2]))

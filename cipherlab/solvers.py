@@ -640,9 +640,10 @@ TITLES = {"cribmodels": "Exact models vs known plaintext", "cribkey": "Keyword v
 
 
 def _register():
-    from . import delastelle
-    SOLVERS.update(delastelle.SOLVERS)
-    TITLES.update(delastelle.TITLES)
+    from . import delastelle, polybius
+    for m in (delastelle, polybius):
+        SOLVERS.update(m.SOLVERS)
+        TITLES.update(m.TITLES)
 
 
 _register()
@@ -662,7 +663,7 @@ def jobs_for(solvers, only_lang=None):
 
 
 # Slow attacks that stop in every other language once one language is solved.
-WIN_ONCE = {"homophonic", "playfair", "bifid", "trifid", "foursquare", "twosquare"}
+WIN_ONCE = {"homophonic", "playfair", "bifid", "trifid", "foursquare", "twosquare", "nihilist", "adfgvx"}
 
 
 class _Halt:
