@@ -100,3 +100,83 @@ def playfair(text, word, decrypt=False):
 
 def xor(data: bytes, key: bytes) -> bytes:
     return bytes(b ^ key[i % len(key)] for i, b in enumerate(data))
+
+
+# Squares and cubes. A square is 25 letters written row by row (I and J share a cell
+# unless the square leaves out another letter); a cube is 27 symbols, layer by layer.
+ALPHA25 = "ABCDEFGHIKLMNOPQRSTUVWXYZ"
+
+
+def _pairs(text, square, pad="X"):
+    """Letters that fit the square, padded to whole pairs."""
+    s = "".join(c if c in square else "I" if c == "J" else "" for c in to_text(letters(text)))
+    return s + pad * (len(s) % 2)
+
+
+def four_square(text, upper_right, lower_left, decrypt=False, plain=ALPHA25):
+    """Delastelle's four squares: plain letters are found in the two plain squares, and the
+    cipher letters sit at the other corners of their rectangle, in the two keyed squares."""
+    a, b = (upper_right, lower_left) if decrypt else (plain, plain)
+    x, y = (plain, plain) if decrypt else (upper_right, lower_left)
+    out = []
+    s = _pairs(text, plain if not decrypt else upper_right)
+    for p, q in zip(s[::2], s[1::2]):
+        (r1, c1), (r2, c2) = divmod(a.index(p), 5), divmod(b.index(q), 5)
+        out += [x[r1 * 5 + c2], y[r2 * 5 + c1]]
+    return "".join(out)
+
+
+def two_square(text, first, second, horizontal=False, decrypt=False):
+    """Two keyed squares, one above the other (or side by side). The first plain letter is
+    found in the first square, the second in the second, and the cipher letters are the
+    rectangle's other corners. Upright, a pair in one column is left as it is; side by side,
+    a pair in one row is reversed. Both ways round, encrypting twice gives the text back."""
+    out = []
+    s = _pairs(text, first)
+    for p, q in zip(s[::2], s[1::2]):
+        if decrypt and horizontal:
+            p, q = q, p
+        (r1, c1), (r2, c2) = divmod(first.index(p), 5), divmod(second.index(q), 5)
+        u, v = first[r1 * 5 + c2], second[r2 * 5 + c1]
+        out += [v, u] if horizontal and not decrypt else [u, v]
+    return "".join(out)
+
+
+def bifid(text, square, period=0, decrypt=False):
+    """Delastelle's Bifid: each letter becomes a row and a column; within each block of
+    `period` letters (0: the whole text) the rows are written out, then the columns, and
+    the numbers are read back in pairs."""
+    s = "".join(c if c in square else "I" if c == "J" else "" for c in to_text(letters(text)))
+    out, step = [], period or max(len(s), 1)
+    for i in range(0, len(s), step):
+        block = s[i : i + step]
+        coords = [divmod(square.index(c), 5) for c in block]
+        if decrypt:
+            flat = [x for rc in coords for x in rc]
+            out += [square[r * 5 + c] for r, c in zip(flat[: len(block)], flat[len(block) :])]
+        else:
+            flat = [r for r, _ in coords] + [c for _, c in coords]
+            out += [square[flat[j] * 5 + flat[j + 1]] for j in range(0, len(flat), 2)]
+    return "".join(out)
+
+
+def trifid_cube(word):
+    return keyed_alphabet(word) + "+"
+
+
+def trifid(text, cube, period=5, decrypt=False):
+    """Delastelle's Trifid: the same idea in three dimensions. Each symbol is a layer, row
+    and column of a 27-cell cube, so ciphertext may contain the 27th symbol, +."""
+    s = "".join(c for c in fold(text) if c in cube)
+    out, step = [], period or max(len(s), 1)
+    for i in range(0, len(s), step):
+        block = s[i : i + step]
+        coords = [(k // 9, k // 3 % 3, k % 3) for k in map(cube.index, block)]
+        if decrypt:
+            flat = [x for t in coords for x in t]
+            n = len(block)
+            out += [cube[flat[j] * 9 + flat[n + j] * 3 + flat[2 * n + j]] for j in range(n)]
+        else:
+            flat = [t[d] for d in range(3) for t in coords]
+            out += [cube[flat[j] * 9 + flat[j + 1] * 3 + flat[j + 2]] for j in range(0, len(flat), 3)]
+    return "".join(out)

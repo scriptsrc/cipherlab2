@@ -254,6 +254,46 @@ def _playfair_evidence(r, n, as_is, high):
     r.suggestions.append(Suggestion("playfair", "Playfair (letter pairs)", w, why))
 
 
+def _delastelle_evidence(r, n, moved):
+    """Bifid, Trifid, Four-square and Two-square. The squares have 25 cells, so J never
+    appears; Trifid's cube has 27, so its ciphertext usually shows the extra symbol, +.
+    Each is only offered when the evidence allows it: their attacks take seconds."""
+    s = L.to_text(r.arr)
+    plus = r.raw.count("+")
+    doubles = sum(s[i] == s[i + 1] for i in range(0, n - 1, 2))
+    if plus and plus <= 0.1 * n and set(r.raw) - set("+ \n") <= set(L.fold(r.raw)) | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+        why = (f"The text uses + {plus} time{'s' if plus > 1 else ''} among the letters. Trifid needs 27 symbols for its "
+               "3×3×3 cube, and + is the usual 27th.")
+        r.facts.append(why)
+        r.suggestions.append(Suggestion("trifid", "Trifid (3×3×3 cube)", 0.85, why))
+    elif n >= 100 and r.ic < 0.05 and not moved and not r.period and doubles:
+        r.suggestions.append(Suggestion("trifid", "Trifid (3×3×3 cube)", 0.04,
+                                        "Letter use is flat, as Trifid makes it, but there is no + or other 27th symbol, "
+                                        "which its ciphertext usually shows."))
+    if n < 60 or "J" in s or moved or (n >= 120 and doubles == 0):
+        # A J rules out a 25-letter square; language-like counts mean letters were moved, not
+        # replaced; and these ciphers make doubled pairs, unlike Playfair (several in 60 pairs).
+        return
+    r.facts.append(f"There is no J in {n} letters. Ciphers built on a 5×5 square (Playfair, Bifid, Four-square, "
+                   "Two-square) have only 25 letters and usually drop J.")
+    bifid = 0.05 <= r.ic <= 0.072 and not r.period
+    r.suggestions.append(Suggestion("bifid", "Bifid (square and period)", 0.35 if bifid else 0.05,
+        "No J, and letter use is still fairly uneven: Bifid mixes each letter with its neighbours in a block, which "
+        "flattens the counts less than a repeating key does." if bifid else
+        "No J, as Bifid's 25-letter square gives, but letter use doesn't fit it well."))
+    if n % 2 or n < 120:
+        return  # Four-square and Two-square need whole pairs, and more text than this
+    four = 0.04 <= r.ic <= 0.052
+    r.suggestions.append(Suggestion("foursquare", "Four-square (letter pairs)", 0.4 if four else 0.05,
+        f"Even length, no J and flat letter use, but {doubles} letter pair{' is a double' if doubles == 1 else 's are doubles'}, "
+        "which Playfair never makes. Four-square replaces letters two at a time with two keyed squares." if four else
+        "Even length and no J, as Four-square gives, but it flattens letter use more than this."))
+    two = 0.047 <= r.ic <= 0.062
+    r.suggestions.append(Suggestion("twosquare", "Two-square (letter pairs)", 0.35 if two else 0.05,
+        "Even length and no J. Two-square replaces letters two at a time, and leaves about one pair in five as it was, "
+        "so letter use stays somewhat uneven." if two else "Even length and no J, as Two-square gives, but letter use doesn't fit it well."))
+
+
 def _explain(r, n, langs):
     S, F = r.suggestions, r.facts
     typical = min(langs, key=lambda l: abs(L.IC[l] - r.ic))
@@ -314,6 +354,8 @@ def _explain(r, n, langs):
         S.append(Suggestion("dictionary", "Vigenère, dictionary attack", 0.05 + (0.6 if n < 120 else 0.35) * low,
                  "Tries about 300,000 real words as the key. Helps when the text is too short for statistics."))
         _playfair_evidence(r, n, as_is, high)
+        if as_is <= 0.8:
+            _delastelle_evidence(r, n, moved)
     if not any(x.solver == "columnar" for x in S) and as_is <= 0.8 and not r.symbols:
         S.append(Suggestion("columnar", "Columnar transposition", 0.1, "The letter counts do not match a language as they stand."))
         S.append(Suggestion("turning", "Turned grid", 0.07, "The letter counts do not match a language as they stand."))

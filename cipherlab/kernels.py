@@ -991,3 +991,102 @@ def screen_null(c, count, seed, maxp, mean, sd, bmean, bsd, out_z, out_b):
         d = screen_raw(y, maxp, cnt, big, raw)
         z, m, b = screen_score(raw, d, maxp, mean, sd, bmean, bsd)
         out_z[r], out_b[r] = z, b
+
+
+# Delastelle's ciphers: Four-square, Two-square, Bifid and Trifid. Each key is one array:
+# kind 0-2 hold two 5x5 squares (50 letters), kind 3 one square, kind 4 a 27-cell cube.
+FOUR, TWO_UP, TWO_SIDE, BIFID, TRIFID = 0, 1, 2, 3, 4
+PLAIN25 = np.array([i for i in range(26) if i != 9])
+
+
+@fast
+def undelastelle(c, key, kind, period, pos, p):
+    """Decrypt c into p. Returns how many decrypted symbols are not letters (Trifid's 27th)."""
+    n = len(c)
+    if kind <= TWO_SIDE:
+        for i in range(25):
+            pos[key[i]] = i
+            pos[26 + key[25 + i]] = i
+        for i in range(0, n - 1, 2):
+            x, y = pos[c[i]], pos[26 + c[i + 1]]  # first letter in square A, second in B
+            r1, c2, r2, c1 = x // 5, x % 5, y // 5, y % 5
+            if kind == FOUR:
+                p[i], p[i + 1] = PLAIN25[r1 * 5 + c1], PLAIN25[r2 * 5 + c2]
+            elif kind == TWO_UP:
+                p[i], p[i + 1] = key[r1 * 5 + c1], key[25 + r2 * 5 + c2]
+            else:
+                p[i], p[i + 1] = key[25 + r1 * 5 + c1], key[r2 * 5 + c2]
+        return 0
+    size = 25 if kind == BIFID else 27
+    dims = 2 if kind == BIFID else 3
+    for i in range(size):
+        pos[key[i]] = i
+    step = period if period > 0 else n
+    flat = np.empty(dims * step, np.int64)
+    bad = 0
+    for start in range(0, n, step):
+        m = min(step, n - start)
+        for j in range(m):
+            k = pos[c[start + j]]
+            if dims == 2:
+                flat[2 * j], flat[2 * j + 1] = k // 5, k % 5
+            else:
+                flat[3 * j], flat[3 * j + 1], flat[3 * j + 2] = k // 9, k // 3 % 3, k % 3
+        for j in range(m):
+            if dims == 2:
+                v = key[flat[j] * 5 + flat[m + j]]
+            else:
+                v = key[flat[j] * 9 + flat[m + j] * 3 + flat[2 * m + j]]
+            if v > 25:
+                v, bad = 23, bad + 1  # score the 27th symbol as X, and charge for it
+            p[start + j] = v
+    return bad
+
+
+@fast
+def score_delastelle(c, key, kind, period, pos, p, q):
+    bad = undelastelle(c, key, kind, period, pos, p)
+    return score(p, q) - 3.0 * bad / max(len(c), 1)
+
+
+@fast
+def try_delastelle(c, keys, kind, period, q, out):
+    """Score every key of a dictionary attack."""
+    p, pos = np.empty(len(c), np.int64), np.zeros(52, np.int64)
+    for w in range(len(keys)):
+        out[w] = score_delastelle(c, keys[w], kind, period, pos, p, q)
+
+
+@fast
+def anneal_delastelle(c, key, kind, period, q, steps, t0):
+    """Swap two cells of one square (or the cube), now and then a whole row or column.
+    Mutates key to the best found."""
+    p, pos = np.empty(len(c), np.int64), np.zeros(52, np.int64)
+    cur, trial = key.copy(), key.copy()
+    s = best = score_delastelle(c, cur, kind, period, pos, p, q)
+    size = 27 if kind == TRIFID else 25
+    halves = 2 if kind <= TWO_SIDE else 1
+    for step in range(steps):
+        t = t0 * (1 - step / steps) + 1e-5
+        trial[:] = cur
+        o = size * np.random.randint(halves)
+        kind_of_move = np.random.randint(40)
+        if kind_of_move < 2 and size == 25:
+            i, j = np.random.randint(5), np.random.randint(5)
+            for x in range(5):
+                if kind_of_move == 0:
+                    a, b = o + i * 5 + x, o + j * 5 + x
+                else:
+                    a, b = o + x * 5 + i, o + x * 5 + j
+                trial[a], trial[b] = cur[b], cur[a]
+        else:
+            a, b = o + np.random.randint(size), o + np.random.randint(size)
+            trial[a], trial[b] = cur[b], cur[a]
+        s2 = score_delastelle(c, trial, kind, period, pos, p, q)
+        if s2 > s or np.random.random() < np.exp((s2 - s) / t):
+            cur[:] = trial
+            s = s2
+            if s > best:
+                best = s
+                key[:] = cur
+    return best

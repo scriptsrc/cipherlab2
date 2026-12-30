@@ -639,6 +639,15 @@ TITLES = {"cribmodels": "Exact models vs known plaintext", "cribkey": "Keyword v
           "rail": "Rail fence", "xor": "Repeating-key XOR"}
 
 
+def _register():
+    from . import delastelle
+    SOLVERS.update(delastelle.SOLVERS)
+    TITLES.update(delastelle.TITLES)
+
+
+_register()
+
+
 def jobs_for(solvers, only_lang=None):
     out = []
     for s in solvers:
@@ -650,6 +659,10 @@ def jobs_for(solvers, only_lang=None):
             langs = [only_lang] if only_lang else L.LANGS
         out += [(s, l) for l in langs]
     return out
+
+
+# Slow attacks that stop in every other language once one language is solved.
+WIN_ONCE = {"homophonic", "playfair", "bifid", "trifid", "foursquare", "twosquare"}
 
 
 class _Halt:
@@ -693,7 +706,7 @@ def run(report, jobs, hints=None, on_candidate=None, on_done=None, stop=None, wo
                 with lock:
                     if job not in best or better(c, best[job]):
                         best[job] = c
-                    if solver in ("homophonic", "playfair") and c.confidence >= 0.95:
+                    if solver in WIN_ONCE and c.confidence >= 0.95:
                         won.setdefault(solver, job)
                 if on_candidate:
                     on_candidate(job, c)

@@ -20,7 +20,7 @@ The web server listens on localhost only and has no login. Don't expose it to a 
 Caesar, Atbash, affine, simple substitution (including invented symbols), homophonic substitution (several symbols per letter,
 like the Zodiac Killer's 408 cipher; needs roughly 250 symbols of text), Vigenère and Beaufort (with a keyed alphabet if
 you know the keyword), Playfair (reliably from about 150 letters,
-shorter if the keyword is a dictionary word), columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (see below). Languages: English, French, German, Spanish, Italian.
+shorter if the keyword is a dictionary word), Delastelle's Bifid, Trifid, Four-square and Two-square (see below), columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (see below). Languages: English, French, German, Spanish, Italian.
 
 ### Encodings
 
@@ -28,6 +28,23 @@ Hex (and hex dumps), binary, octal, decimal, Base32, Base58, Base64, Base85, Mor
 HTML entities, quoted-printable, and gzip, zlib, deflate, bzip2, xz and single-file zip data inside any of them. Several
 can fit the same text, so every one that fits is tried, up to 6 layers deep, and the chain that ends in the most readable
 text wins. Compressed data that would expand past 1 MB is left alone.
+
+## Delastelle's square ciphers
+
+Félix Delastelle's ciphers from the 1890s and 1900s, from the [ACA's list of cipher types](https://www.cryptogram.org/resource-area/cipher-types/):
+
+- **Bifid:** each letter becomes a row and a column of a 5×5 square; within each block of letters (the period) the
+  rows are written out, then the columns, and the numbers are read back in pairs. Cracked from about 120 letters.
+- **Trifid:** the same in three dimensions, with a 3×3×3 cube of 27 symbols, so the ciphertext shows a 27th symbol, `+`.
+  Needs about 250 letters and up to a minute.
+- **Four-square:** letters are replaced two at a time. Each plain letter is found in a plain square, and the cipher
+  letters are at the other corners of their rectangle, in two keyed squares. Needs about 250 letters.
+- **Two-square:** the same with two keyed squares, one above the other or side by side; both are tried. Needs about 250 letters.
+
+None needs the keyword: each attack starts from random squares and swaps cells while the text reads better. Bifid and
+Trifid also need the period, which is found by a short attack at every period from 2 to 20. The squares have 25 cells,
+so their ciphertext has no J, which is how the analysis spots them. If you know the keyword, enter it in the alphabet
+box (for Four-square and Two-square, two keywords separated by a comma).
 
 ## Known plaintext and Kryptos K4
 
@@ -176,6 +193,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 
 - `analysis.py` measures the text and ranks suggestions, with reasons
 - `solvers.py` holds the attacks: one generator per cipher. Add one here and list it in `SOLVERS`
+- `delastelle.py` holds the Bifid, Trifid, Four-square and Two-square attacks, added to `SOLVERS`
 - `kernels.py` holds the hot loops, compiled by numba, which release Python's lock so threads use every core
 - `encodings.py` undoes encodings: add a decoder to `TEXT` or `BYTES`
 - `lang.py` scores how much letters look like a language
