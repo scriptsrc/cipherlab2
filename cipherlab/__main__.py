@@ -42,6 +42,10 @@ def main():
     p.add_argument("--phrase-keys", action="store_true",
                    help="test K4 with 27-29 letter phrases as the key, and whether any text could be its key, then exit. "
                         "--texts adds a folder of .txt files")
+    p.add_argument("--moved-key", nargs="?", const="grids", choices=("grids", "columns"),
+                   help="test K4 with a running key from the Kryptos texts (and --texts), combined with K3's turned grids "
+                        "and rail fences (grids, the default) or every keyword columnar arrangement (columns), then exit. "
+                        "With --out, also writes summary.txt there")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
@@ -109,6 +113,13 @@ def main():
         from . import hunt, kryptos, textkey
 
         print(textkey.report(kryptos.K4, kryptos.CRIBS, {**textkey.default_texts(), **hunt.load_texts(a.texts)}))
+    elif a.moved_key:
+        from . import hunt, kryptos, movedkey, textkey
+
+        out = a.out if a.out != "hunt-results" else None
+        print(movedkey.report(kryptos.K4, kryptos.CRIBS, {**textkey.default_texts(), **hunt.load_texts(a.texts)},
+                              columns=a.moved_key == "columns", workers=a.workers,
+                              log=lambda m: print(m, file=sys.stderr, flush=True), out=out))
     elif a.every_word:
         from . import kryptos, sweep
 

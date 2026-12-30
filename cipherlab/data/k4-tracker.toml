@@ -361,6 +361,26 @@ date = 2026-12-29
 command = "--grid-mixed --every-word --out hunt-grid-words"
 
 [[tried]]
+id = "running-key-moved-grids"
+model = "Running key from a text, with K3's turned grids or rail fences"
+verdict = "ruled out"
+scope = "22,189 arrangements (every turned grid and rail fence, each also undone the other way, and no move at all). Texts: Carter's The Tomb of Tut-ankh-Amen vols I and II, Five Years' Explorations at Thebes, Elliot Smith's Tutankhamen, the Kryptos texts and tableau, both World Clock lists, Reagan's Brandenburg Gate speech (1987) and Kennedy's Ich bin ein Berliner (1963). Every starting letter, both directions, key before or after moving, 3 families, 2 alphabets: 5.1e11 keys. Up to 7 of the 24 known letters may be wrong, for typos in the texts."
+result = "Nothing with 17 or more of 24 right. Luck alone would give about 1e-7, so a right text would have stood out even with typos."
+source = "--moved-key runs on hunt-texts/ and hunt-texts-berlin/, 1 minute on a Ryzen 7 5800X"
+date = 2026-12-30
+command = "--moved-key --texts hunt-texts"
+
+[[tried]]
+id = "running-key-moved-columns"
+model = "Running key from a text, with a keyword columnar transposition"
+verdict = "ruled out"
+scope = "All 1,771,044 keyword arrangements (standard and Myszkowski, rows or columns) and no move at all, with the same texts as running-key-moved-grids, every starting letter, both directions, key before or after moving, 3 families, 2 alphabets: 4.1e13 keys. Up to 7 of the 24 known letters may be wrong."
+result = "Nothing with 17 or more of 24 right. Luck alone would give about 1e-5."
+source = "--moved-key columns runs on hunt-texts/ (59 minutes on a Ryzen 7 5800X) and hunt-texts-berlin/"
+date = 2026-12-30
+command = "--moved-key columns --texts hunt-texts"
+
+[[tried]]
 id = "screen"
 model = "Statistics of the text under a keyword transposition"
 verdict = "no match"
@@ -436,12 +456,13 @@ result = "text-key"
 id = "running-key-moved"
 title = "Running key from a book, with the letters also moved"
 why = "text-key rules out a text key only if no letters are moved. With a transposition as well, the key letters beside the clues are scattered and can't be read, so the texts themselves have to be tried."
-first_step = "Test the Kryptos texts, Carter's books and Berlin Wall speeches as running keys with every turned grid, rail fence and keyword arrangement, stopping at the first wrong letter."
-related = ["text-key", "running-key-kryptos", "running-key-carter", "turned-grids"]
+first_step = "Done: running-key-moved-grids and running-key-moved-columns. Other books can be tried with --moved-key --texts FOLDER."
+related = ["text-key", "running-key-kryptos", "running-key-carter", "turned-grids", "keyword-columnar"]
 promise = 4
 clarity = 5
 effort = 2
-status = "open"
+status = "done"
+result = "running-key-moved-columns"
 
 [[idea]]
 id = "crib-checks-transpositions"

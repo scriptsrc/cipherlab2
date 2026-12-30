@@ -149,6 +149,13 @@ This tries all 737,000 keywords as the Quagmire alphabet over the same arrangeme
 
 Repeating keys of 27 to 29 letters are the only lengths up to 48 that K4's clues can't test, so this tries every stretch of that length in a set of texts. It also asks a wider question. If K4 were one layer keyed by text, the clues would reveal 13 and then 11 letters of that text in a row. They read like random letters in every family and both alphabets, so no ordinary text is the key on its own, from any book.
 
+### Text as the key, with the letters moved
+
+    .venv/bin/python -m cipherlab --moved-key --texts my-books/           # K3's turned grids and rail fences
+    .venv/bin/python -m cipherlab --moved-key columns --texts my-books/   # every keyword columnar arrangement
+
+The test above reads the key letters beside the clues, which only works if no letters were moved. With a transposition as well, those key letters are scattered, so this tries the texts themselves: each text, forwards and backwards, from every starting letter, as a running key before or after moving the letters, for every turned grid and rail fence (or every keyword columnar arrangement), 3 families and 2 alphabets. A running key fixes every letter, so any match decrypts in full. A key may get up to 7 of the 24 known letters wrong, in case of typos in a scanned book: 17 of 24 is still far beyond luck. Each text is held as one bitset per letter, so 64 starting letters are tested at once. The grids take about a minute over the Carter books, and the keyword columns about an hour.
+
 ### Statistics screen between layers
 
     .venv/bin/python -m cipherlab --screen
@@ -230,6 +237,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `tracker.py` prints the K4 tracker, `data/k4-tracker.toml`
 - `sweep.py` tries every keyword as a Quagmire alphabet, for full matches only
 - `textkey.py` tests whether the key could be a piece of text
+- `movedkey.py` tries texts as running keys combined with a transposition
 - `huntview.py` reads a hunt's output folder for the Hunt tab
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
