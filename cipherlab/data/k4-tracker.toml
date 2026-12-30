@@ -1,0 +1,425 @@
+# What has been tried on Kryptos K4, and what to try next.
+# Print it with `python -m cipherlab --tracker`, or `--tracker WORD` to search it.
+#
+# [[tried]] verdicts:
+#   ruled out     every key in `scope` was tested and none fits, if the clues are right
+#   no match      nothing beyond luck, but `scope` was only sampled, or the test can miss an answer
+#   can't tell    many keys fit by luck, so 24 known letters can't settle it
+#   not recorded  the search exists, but no K4 result was written down
+# `source` says where the result comes from. Don't upgrade a verdict without a new run.
+#
+# [[idea]] scores, 1 (low) to 5 (high), are judgement calls:
+#   promise  how well it fits the clues and Sanborn's known methods
+#   clarity  how surely a right answer would stand out from luck
+#   effort   work and computing needed
+# Ideas are listed by promise x clarity / effort. status: open, doing or done.
+# When one is done, add a [[tried]] entry and name it in the idea's `result`.
+
+# ---- proved from the clues and the ciphertext alone ----
+
+[[tried]]
+id = "transposition-alone"
+model = "Transposition alone"
+verdict = "ruled out"
+scope = "Every rearrangement of the letters."
+result = "The clues need three E's and the ciphertext has two."
+source = "Proof, recomputed by --k4"
+date = 2026-12-26
+command = "--k4"
+
+[[tried]]
+id = "enigma-style"
+model = "Machines that never encrypt a letter to itself (Enigma)"
+verdict = "ruled out"
+scope = "Every setting, used as the only layer."
+result = "Positions 33 and 74 encrypt to themselves."
+source = "Proof, recomputed by --k4"
+date = 2026-12-26
+command = "--k4"
+
+[[tried]]
+id = "small-squares"
+model = "Ciphers whose output uses 25 letters or fewer (standard Playfair, Bifid, Four-square, ADFGVX)"
+verdict = "ruled out"
+scope = "5x5 squares with a merged or dropped letter, and ADFGX/ADFGVX, as the last substitution."
+result = "K4's ciphertext uses all 26 letters. Versions with a bigger alphabet are not covered."
+source = "Proof, checked by tests/test_tracker.py"
+date = 2026-12-29
+
+[[tried]]
+id = "repeating-key"
+model = "Repeating key (Vigenère, Beaufort, variant Beaufort)"
+verdict = "ruled out"
+scope = "Key lengths 1-26 and 30-48, ordinary and KRYPTOS alphabets. Lengths 27-29 can't be tested by the clues."
+result = "Known letters that share a key position disagree at every length."
+source = "Proof, recomputed by --k4"
+date = 2026-12-26
+command = "--k4"
+
+# ---- keys, one layer ----
+
+[[tried]]
+id = "dictionary-keys"
+model = "Dictionary word as a repeating key"
+verdict = "ruled out"
+scope = "736,000 words and phrases, every starting letter, 3 families, ordinary and KRYPTOS alphabets."
+result = "Best 9/24."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--hunt"
+
+[[tried]]
+id = "autokey"
+model = "Autokey"
+verdict = "ruled out"
+scope = "Plaintext or ciphertext feeding the key, every primer length up to 48 the clues can test, 3 families, 2 alphabets."
+result = "Best 18/24."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--hunt"
+
+[[tried]]
+id = "running-key-kryptos"
+model = "Running key from the sculpture"
+verdict = "ruled out"
+scope = "K1-K3 plaintext and ciphertext, the Morse text and the KRYPTOS tableau, from every letter, both directions."
+result = "No full match."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--hunt"
+
+[[tried]]
+id = "berlin-clock-lamps"
+model = "Key read off the Mengenlehreuhr (set-theory clock) lamps"
+verdict = "ruled out"
+scope = "10 ways of turning lamps into key letters, over a day of times, any fixed shift."
+result = "Best 8/24. Sanborn's 2025 letter says the clue means the World Clock instead."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--hunt"
+
+[[tried]]
+id = "world-clock"
+model = "World Clock city names"
+verdict = "no match"
+scope = "Names as running, repeating and alphabet keys, and 24 columns, one per face. Today's list and the 1990 list."
+result = "Nothing beyond luck. Three faces of the 1990 list are unreadable, so it has gaps."
+source = "Rerun with the 1990 list on this date; today's list from PR #1"
+date = 2026-12-29
+command = "--world-clock world-clock-cities-1990.txt"
+
+[[tried]]
+id = "clock-24"
+model = "Key with one letter per World Clock face"
+verdict = "ruled out"
+scope = "Any key repeating every 24 letters, 3 families, 2 alphabets."
+result = "5 of the known letters share a face with another, and they disagree."
+source = "Proof, printed by --world-clock"
+date = 2026-12-29
+command = "--world-clock world-clock-cities-1990.txt"
+
+[[tried]]
+id = "themes"
+model = "Berlin Wall and Moscow keywords"
+verdict = "ruled out"
+scope = "87 words and phrases as repeating, alphabet and columnar keys, at key lengths the clues can test."
+result = "Best meaningful fit 19/24. One full match (WIRSINDEINVOLK, length 26) is luck: about 260 were expected."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--themes"
+
+[[tried]]
+id = "quagmire"
+model = "Quagmire I-IV with keyword alphabets"
+verdict = "ruled out"
+scope = "736,000 keywords, testable key lengths up to 26. Quagmire IV only against KRYPTOS, PALIMPSEST and ABSCISSA."
+result = "Best 22/24, of about 7 million alphabet pairs."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--quagmire"
+
+[[tried]]
+id = "hill"
+model = "Hill cipher"
+verdict = "ruled out"
+scope = "Every 2x2, 3x3 and 4x4 matrix, both directions, every block offset, 2 alphabets."
+result = "Best 16/20 (4x4)."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--hill"
+
+[[tried]]
+id = "progressive"
+model = "Progressive key (a repeating key that steps on each cycle)"
+verdict = "ruled out"
+scope = "Every testable length, step and starting point, 2 alphabets."
+result = "Best 19/24."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--keystreams"
+
+[[tried]]
+id = "number-keys"
+model = "Number keys (Gronsfeld, Gromark)"
+verdict = "ruled out"
+scope = "Any rule that makes digits 0-9, with alphabet pairs from the keyword lists."
+result = "Best 22/24 key values are digits (SCREWPUMP)."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--keystreams"
+
+[[tried]]
+id = "seed-grown"
+model = "Seed-grown key (each letter the sum of two earlier ones)"
+verdict = "ruled out"
+scope = "Every seed of up to 5 letters, mod 26, 2 alphabets."
+result = "Best 9/24."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--keystreams"
+
+[[tried]]
+id = "chaocipher-keywords"
+model = "Chaocipher with keyword alphabets"
+verdict = "ruled out"
+scope = "176 million pairs: each word with itself, and with each Kryptos or theme word."
+result = "Best 9/24."
+source = "PR #1"
+date = 2026-12-27
+command = "--chaocipher"
+
+[[tried]]
+id = "chaocipher-any"
+model = "Chaocipher with any alphabets"
+verdict = "no match"
+scope = "A 90-second guided search. It bends the alphabets towards the clues, so it can't rule anything out."
+result = "17/24, gibberish elsewhere. No result from an overnight run is written down."
+source = "README"
+date = 2026-12-27
+command = "--hunt --chaocipher --hours 10 --out hunt-chao"
+
+# ---- moving letters, then or after a substitution ----
+
+[[tried]]
+id = "turned-grids"
+model = "Turned grids (as in K3) or rail fences, with a repeating key"
+verdict = "ruled out"
+scope = "The hunt's turned grids and rail fences, key before or after, testable lengths up to 26, 3 families, 2 alphabets."
+result = "Best 21/24."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--hunt"
+
+[[tried]]
+id = "columnar-2-12"
+model = "Columnar transposition with a repeating key, 2-12 columns"
+verdict = "ruled out"
+scope = "Every column order, both directions, key before or after, testable lengths up to 26, 3 families, 2 alphabets."
+result = "No fit that luck can't explain."
+source = "PR #1, 6-hour hunt"
+date = 2026-12-26
+command = "--hunt --hours 6"
+
+[[tried]]
+id = "columnar-13"
+model = "Columnar transposition with a repeating key, every 13-column order"
+verdict = "not recorded"
+scope = "Every column order, as for 2-12 columns. Takes most of a day on 10 cores."
+result = "The search exists, but no finished K4 run is written down."
+source = "README"
+date = 2026-12-27
+command = "--hunt --narrowest 13 --widest 13 --hours 24 --out hunt-13"
+
+[[tried]]
+id = "columnar-13-24"
+model = "Columnar transposition with a repeating key, 13-24 columns"
+verdict = "can't tell"
+scope = "Random restarts over column orders."
+result = "About 28,000 keys fit all 24 letters, all explained by luck."
+source = "PR #1, 6-hour hunt"
+date = 2026-12-26
+command = "--hunt --hours 6"
+
+[[tried]]
+id = "keyword-columnar"
+model = "Keyword columnar or Myszkowski, with a repeating key"
+verdict = "ruled out"
+scope = "885,522 arrangements from the keyword lists, 4-48 columns, key before or after, testable lengths, 2 alphabets."
+result = "Best 22/24."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--keyword-columns"
+
+[[tried]]
+id = "double-columnar"
+model = "Double columnar keyed by words, with a repeating key"
+verdict = "not recorded"
+scope = "10,000 commonest words paired, then priority words against every arrangement."
+result = "A planted answer is found, but no K4 result is written down."
+source = "PR #1"
+date = 2026-12-27
+command = "--hunt --double --hours 10 --out hunt-double"
+
+[[tried]]
+id = "poem-code"
+model = "SOE poem code keyed from K1-K3 and the Morse text"
+verdict = "ruled out"
+scope = "4, 5 and 6 words in poem order, 4 and 5 in any order; key used once or twice, then a repeating key. 3.6 billion keys."
+result = "Nothing beyond luck."
+source = "PR #1, 64-core run"
+date = 2026-12-28
+command = "--poem-code 5 --any-order --out poem-5-any"
+
+[[tried]]
+id = "keyword-transposition-autokey"
+model = "Keyword transposition with autokey"
+verdict = "ruled out"
+scope = "Every keyword arrangement, primers of 1-26 letters, before or after, 3 families, 2 alphabets."
+result = "No arrangement fits."
+source = "PR #1, 11-hour run"
+date = 2026-12-29
+command = "--mixed"
+
+[[tried]]
+id = "keyword-transposition-quagmire"
+model = "Keyword transposition with a Quagmire"
+verdict = "no match"
+scope = "Every keyword arrangement, with the Kryptos, theme and first 1,800 common words as alphabets. Other words untested."
+result = "Ruled out for those alphabet words only."
+source = "PR #1, 11-hour run"
+date = 2026-12-29
+command = "--hunt --mixed --hours 10 --out hunt-mixed"
+
+[[tried]]
+id = "screen"
+model = "Statistics of the text under a keyword transposition"
+verdict = "no match"
+scope = "Period and letter-pair signals for every keyword arrangement, assuming the letters were moved last."
+result = "Nothing beyond luck. 97 letters give weak signals, so this can miss an answer."
+source = "PR #1"
+date = 2026-12-29
+command = "--screen"
+
+# ---- doubting the clues ----
+
+[[tried]]
+id = "crib-checks"
+model = "The fast searches with a clue wrong"
+verdict = "no match"
+scope = "35 crib sets: each alone, shifted 1-2 places, or one letter left out. Not run for the keyword transpositions."
+result = "38 full matches, none unlikely to be luck."
+source = "Hunt quick phase"
+date = 2026-12-29
+command = "--crib-checks"
+
+# ==== what to try next ====
+
+[[idea]]
+id = "record-missing-results"
+title = "Run and record the searches with no K4 result"
+why = "Double columnar and the 13-column search are built, but their K4 results aren't written down. They need only computer time."
+first_step = "Run the double columnar overnight, then record it here."
+related = ["double-columnar", "columnar-13", "chaocipher-any"]
+promise = 3
+clarity = 4
+effort = 2
+status = "open"
+
+[[idea]]
+id = "grids-strong-substitution"
+title = "K3's turned grids with a Quagmire or autokey"
+why = "This joins the two methods Sanborn is known to have used. Turned grids were only paired with a plain repeating key; Quagmire and autokey were only paired with keyword columns."
+first_step = "Feed the turned grids and rail fences into mixed.py in place of the keyword arrangements."
+related = ["turned-grids", "keyword-transposition-autokey", "keyword-transposition-quagmire"]
+promise = 5
+clarity = 4
+effort = 2
+status = "open"
+
+[[idea]]
+id = "period-27-29"
+title = "Phrases of 27-29 letters as the key"
+why = "These are the only repeating-key lengths up to 48 that the clues leave open. Any phrase from a text fixes the whole key, so a match would stand out."
+first_step = "Cut every 27-29 letter stretch from the Kryptos texts and the city lists, and test each as a repeating key."
+related = ["repeating-key", "running-key-kryptos"]
+promise = 2
+clarity = 5
+effort = 1
+status = "open"
+
+[[idea]]
+id = "running-key-books"
+title = "Running keys from books and speeches Sanborn used"
+why = "K3 paraphrases Howard Carter, and the 2025 letter names Egypt and the Berlin Wall. The search already reads any folder of texts."
+first_step = "Collect Carter's 'The Tomb of Tutankhamen' and Berlin Wall speeches as .txt files, and use --texts."
+related = ["running-key-kryptos"]
+promise = 3
+clarity = 5
+effort = 2
+status = "open"
+
+[[idea]]
+id = "crib-checks-transpositions"
+title = "Crib checks for the keyword transpositions"
+why = "K2 was missing a letter. If K4 is too, or a clue is a place off, every transposition search would miss the answer."
+first_step = "Run the keyword columnar search with the shifted cribs, scaling luck by the number of sets."
+related = ["crib-checks", "keyword-columnar"]
+promise = 3
+clarity = 3
+effort = 2
+status = "open"
+
+[[idea]]
+id = "masking"
+title = "Nulls and other masking before encryption"
+why = "Scheidt spoke of masking the text to mislead solvers. Nulls at regular places would throw off every position-based test."
+first_step = "Skip every nth ciphertext letter, realign the clues, and rerun the fast searches."
+related = ["repeating-key", "autokey", "quagmire"]
+promise = 4
+clarity = 3
+effort = 3
+status = "open"
+
+[[idea]]
+id = "world-clock-hours"
+title = "World Clock hours and offsets as a changing key"
+why = "Sanborn pointed at this clock. Keys that repeat every 24 letters are ruled out, but not ones where the hour ring turns as the message goes on."
+first_step = "List simple rules, such as a face plus an hour that moves on each letter or each turn, and test each exactly."
+related = ["clock-24", "world-clock", "progressive"]
+promise = 4
+clarity = 3
+effort = 3
+status = "open"
+
+[[idea]]
+id = "world-clock-missing-faces"
+title = "Fill the unreadable faces of the 1990 World Clock"
+why = "Faces -11 to -9 are blank, so a key running round the drum could be broken by the gap."
+first_step = "Look for photos of those faces from before the 1997 renovation."
+related = ["world-clock"]
+promise = 2
+clarity = 5
+effort = 3
+status = "open"
+
+[[idea]]
+id = "more-quagmire-words"
+title = "More alphabet words for transposition with a Quagmire"
+why = "Only the first 1,800 common words were tried. The search resumes where it stopped if its output folder still exists."
+first_step = "Rerun --hunt --mixed overnight in the same folder."
+related = ["keyword-transposition-quagmire"]
+promise = 3
+clarity = 3
+effort = 3
+status = "open"
+
+[[idea]]
+id = "bigger-fractionation"
+title = "Bifid and Trifid with more than 25 symbols"
+why = "The 5x5 versions are ruled out because K4 uses all 26 letters, but 6x6 and 27-symbol versions are not."
+first_step = "Add Bifid and Trifid with keyword squares, and test them against the clues."
+related = ["small-squares"]
+promise = 2
+clarity = 4
+effort = 4
+status = "open"
