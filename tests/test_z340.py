@@ -1,6 +1,6 @@
 import pytest
 
-from cipherlab import ciphers as C, lang as L, samples as S
+from cipherlab import analysis as A, ciphers as C, lang as L, samples as S, solvers
 
 FULL = L.to_text(L.letters(S.HOLMES + S.ALICE + S.MOBY))
 
@@ -36,9 +36,27 @@ def test_symbols_come_from_the_zodiac():
 
 def test_the_practice_sample_decrypts():
     s = S.BY_ID["z340"]
-    assert s.answer is None  # two layers at once: the engine's attacks give up
+    assert s.answer == "TOSHERLOCKHOLMES"
     plain = C.unz340(s.text, C.zodiac_table(L.UNI["en"]), 12)
-    assert plain.startswith(L.to_text(L.letters(S.HOLMES)))
+    assert plain.startswith(s.answer)
+
+
+def test_the_shape_is_recognised():
+    r = A.analyze(S.BY_ID["z340"].text)
+    assert r.tokens is not None and len(r.tokens) == 269
+    assert r.suggestions[0].solver == "z340"
+    # Two-digit numbers (the practice homophonic sample) are not pairs of Zodiac symbols.
+    assert not C.z340_shape(S.BY_ID["homophonic"].text.replace(" ", ""))
+    assert not C.z340_shape(S.GOLD_BUG)
+
+
+def test_the_solver_cracks_a_fresh_grid():
+    text = C.z340(FULL[:320], C.zodiac_table(L.UNI["en"], seed=5), 12, seed=7)
+    r = A.analyze(text)
+    assert r.suggestions[0].solver == "z340"
+    res = solvers.run(r, [("z340", "en")])
+    assert res and res[0].verdict == "Solved"
+    assert res[0].text.startswith("TOSHERLOCKHOLMES")
 
 
 def test_unknown_symbols_are_refused():

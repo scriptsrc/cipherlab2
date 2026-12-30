@@ -110,6 +110,14 @@ def unz340(cipher, table, width):
     return "".join(back[sym] for sym in s)
 
 
+def z340_shape(raw):
+    """True when raw looks like z340: pairs of the Zodiac's 24 stand-in symbols,
+    long enough for the diagonals to be read back and attacked."""
+    items = [c for c in raw if not c.isspace()]
+    return (len(items) >= 120 and len(items) % 2 == 0
+            and set(items) <= set(ZODIAC24) and len(set(items)) >= 12)
+
+
 def playfair_square(word):
     """25 letters, row by row. I and J share a cell."""
     return keyed_alphabet(fold(word).replace("J", "I")).replace("J", "")

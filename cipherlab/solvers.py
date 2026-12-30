@@ -5,13 +5,13 @@ separate attacks really do use separate cores.
 """
 import math, os, threading, time, zlib
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
 
 from . import cribs as X, encodings, kernels as K, lang as L
-from .ciphers import key_order, keyed_alphabet, playfair_square, rail_indices, xor
+from .ciphers import diagonal_indices, key_order, keyed_alphabet, playfair_square, rail_indices, xor
 
 AZ = np.arange(26, dtype=np.int64)
 SAMPLE = 600  # letters scored while searching; the full text is decoded at the end
@@ -408,6 +408,80 @@ def _homophonic(r, lang, key, margin, tries):
     return Candidate("homophonic", "Homophonic substitution", shown, lang, L.to_text(arr), pretty, f, conf, how, caution, 4.7 * len(r.names))
 
 
+_Z340_WIDTHS = {}  # raw text -> grid width, so the language jobs share one search
+_WIDTH_LOCK = threading.Lock()
+
+
+def _z340_undo(tokens, n, width):
+    """Token ids in writing order: read back off the diagonals of the grid."""
+    p = np.empty(n, np.int64)
+    p[diagonal_indices(n, width)] = tokens
+    return p
+
+
+def _z340_attack(p, m, q, steps, seed):
+    """One homophonic attack from a frequency-shaped start."""
+    counts = np.bincount(p, minlength=m)
+    key = np.empty(m, np.int64)
+    key[np.argsort(-counts, kind="stable")] = np.resize(np.argsort(-L.UNI["en"]), m)
+    K.seed(seed)
+    return K.anneal_homophonic(p, m, key, q, L.UNI["en"], steps, HEAT, WEIGHT)
+
+
+def _z340_width(r, stop):
+    """The grid width, found once per text and shared by every language job.
+
+    Every width is read back and given a short attack, eight seeds averaged, so
+    noise cannot out-rank the true width by luck of one. The three best then run
+    a real attack against a shuffled copy of themselves, and only a width that
+    clearly beats its own noise wins."""
+    with _WIDTH_LOCK:
+        if r.raw in _Z340_WIDTHS:
+            return _Z340_WIDTHS[r.raw]
+    n, m, q = len(r.tokens), len(r.names), L.QUAD["en"]
+    state = np.random.get_state()
+    try:
+        scores = np.zeros(n - 1)
+        for seed in range(100, 108):
+            for w in range(1, n):
+                if w % 64 == 0 and stop.is_set():
+                    return None
+                scores[w - 1] += _z340_attack(_z340_undo(r.tokens, n, w), m, q, 6_000, seed) / 8
+        best, width = 0.1, None
+        for w in np.argsort(-scores)[:3] + 1:
+            if stop.is_set():
+                return None
+            p = _z340_undo(r.tokens, n, int(w))
+            real = max(_z340_attack(p, m, q, STEPS, s) for s in (11, 12))
+            noise = max(_z340_attack(np.random.default_rng(int(w) * 7).permutation(p), m, q, STEPS, s) for s in (13, 14))
+            if real - noise > best:
+                best, width = real - noise, int(w)
+    finally:
+        np.random.set_state(state)
+    with _WIDTH_LOCK:
+        _Z340_WIDTHS[r.raw] = width
+    return width
+
+
+def z340(r, lang, hints, stop):
+    """The Zodiac's second cipher: symbol pairs read off the diagonals of a grid.
+
+    The grid width is unknown, so every width is tried: the pairs are read back
+    into grid order, and the width that beats its own shuffled copy is handed to
+    the homophonic attack for the answer."""
+    if r.tokens is None or len(r.tokens) < 60 or any(len(nm) != 2 for nm in r.names):
+        return
+    width = _z340_width(r, stop)
+    if width is None:
+        return
+    n = len(r.tokens)
+    p = _z340_undo(r.tokens, n, width)
+    r2 = replace(r, tokens=p, freq=np.bincount(p, minlength=len(r.names)) / n)
+    for c in homophonic(r2, lang, hints, stop):
+        yield replace(c, solver="z340", cipher=f"Zodiac Z340, {width}-column grid",
+                      how=f"Read the {n} pairs back into a {width}-column grid, undoing the diagonals, then " + c.how)
+
+
 CELLS = np.array([i for i in range(26) if i != 9], np.int64)  # A-Z without J
 
 
@@ -633,10 +707,10 @@ def cribmodels(r, lang, hints, stop):
 
 
 SOLVERS = {"cribmodels": cribmodels, "cribkey": cribkey, "homophonic": homophonic, "playfair": playfair, "plain": plain, "encodings": encoding, "caesar": caesar, "mono": mono, "vigenere": vigenere,
-           "dictionary": dictionary, "columnar": columnar, "rail": rail, "turning": turning, "xor": xor_solver}
+           "dictionary": dictionary, "columnar": columnar, "rail": rail, "turning": turning, "xor": xor_solver, "z340": z340}
 TITLES = {"cribmodels": "Exact models vs known plaintext", "cribkey": "Keyword vs known plaintext", "turning": "Turned grid", "playfair": "Playfair", "homophonic": "Homophonic substitution", "plain": "Already readable", "encodings": "Undo encodings", "caesar": "Caesar / affine", "mono": "Simple substitution",
           "vigenere": "Vigenère family", "dictionary": "Vigenère dictionary", "columnar": "Columnar transposition",
-          "rail": "Rail fence", "xor": "Repeating-key XOR"}
+          "rail": "Rail fence", "xor": "Repeating-key XOR", "z340": "The Zodiac's second cipher"}
 
 
 def _register():
@@ -663,7 +737,7 @@ def jobs_for(solvers, only_lang=None):
 
 
 # Slow attacks that stop in every other language once one language is solved.
-WIN_ONCE = {"homophonic", "playfair", "bifid", "trifid", "foursquare", "twosquare", "nihilist", "adfgvx"}
+WIN_ONCE = {"homophonic", "playfair", "bifid", "trifid", "foursquare", "twosquare", "nihilist", "adfgvx", "z340"}
 
 
 class _Halt:
