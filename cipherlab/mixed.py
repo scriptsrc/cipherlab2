@@ -15,6 +15,11 @@ autokey before moving letters), so each test costs microseconds. Autokey covers 
 arrangement in a few minutes. Quagmire alphabets are far more numerous, so they go keyword by
 keyword: the Kryptos and theme words first, then the commonest words, each with all five
 ways of using it against every arrangement. Finished keywords are listed in mixed-done.txt.
+
+The same tests run over K3's kind of transposition instead (grid_search): every turned grid (one
+or two turns, rows of 2 to n/2, either direction) and rail fence the hunt knows, each also undone
+the other way. That is 22,188 arrangements against K4, not 1.77 million, so it is about 80 times
+faster.
 """
 import os
 import threading
@@ -30,6 +35,7 @@ from .hunt import FAMS, LEAST, LONGEST, ORDERS, Finding, setups  # noqa: F401
 from .kwcolumnar import arrangements
 
 SPACE = "transposition with Quagmire or autokey"
+GRID_SPACE = "turned grid or rail fence with Quagmire or autokey"
 FEEDS = ("ciphertext feeds the key", "plaintext feeds the key")
 CHUNK = 4096
 KEPT = 50  # full matches luck explains: kept and decrypted up to this many, then only counted
@@ -64,8 +70,34 @@ def build_table(words, n):
     return t, labels
 
 
+def _keyword_name(label, other_way):
+    w, kind = label
+    how = "written in columns, read in rows" if other_way else "written in rows, read off by columns"
+    return f"{kind} columnar keyed by {w} ({len(w)} columns, {how})"
+
+
+def _grid_name(label, other_way):
+    return label + (", undone the other way" if other_way else "")
+
+
+def grid_table(n):
+    """K3's kind of transposition: every turned grid and rail fence in hunt.transpositions, as int8
+    rows. Row 2i is arrangement i, row 2i+1 its inverse. Returns (rows, names, describe)."""
+    from .hunt import transpositions
+
+    named = transpositions(n)
+    t = np.empty((2 * len(named), n), np.int8)
+    for i, (_, src) in enumerate(named):
+        t[2 * i] = src
+        t[2 * i + 1] = np.argsort(src)
+    return t, [name for name, _ in named], _grid_name
+
+
 class Mixed:
-    def __init__(self, text, cribs, workers=None, log=print, done_file=None, words=None, alphabet_words=None):
+    def __init__(self, text, cribs, workers=None, log=print, done_file=None, words=None, alphabet_words=None,
+                 table=None, space=SPACE):
+        """table, if given, is (rows, labels, describe) as grid_table returns, in place of the keyword
+        arrangements; space names the results."""
         self.text, self.cribs, self.log = text, cribs, log
         self.c = L.letters(text).astype(np.int64)
         self.n = len(self.c)
@@ -75,8 +107,12 @@ class Mixed:
         self.plain = np.array(list(known.values()), np.int64)
         self.done_file = done_file
         self.done = set(done_file.read_text(encoding="utf-8").split("\n")) if done_file and done_file.exists() else set()
-        words = words or L.keywords() + L.keywords_extra()
-        self.srcs, self.labels = build_table(words, self.n)
+        self.space = space
+        if table is not None:
+            self.srcs, self.labels, self.describe = table
+        else:
+            self.srcs, self.labels = build_table(words or L.keywords() + L.keywords_extra(), self.n)
+            self.describe = _keyword_name
         if alphabet_words is None:
             alphabet_words = list(dict.fromkeys(KRYPTOS_WORDS + list(T.words()) + L.keywords()))
         self.alphabet_words = [w for w in dict.fromkeys(w.upper() for w in alphabet_words) if len(w) >= 3]
@@ -99,9 +135,7 @@ class Mixed:
         return float(self.auto_rows * 2 * 2 * 3 * LONGEST + self.quag_tests * 2 * 3 * LONGEST)
 
     def _name(self, row):
-        w, kind = self.labels[row // 2]
-        how = "written in columns, read in rows" if row % 2 else "written in rows, read off by columns"
-        return f"{kind} columnar keyed by {w} ({len(w)} columns, {how})"
+        return self.describe(self.labels[row // 2], row % 2 == 1)
 
     def _keep(self, f, decrypt):
         with self.lock:
@@ -152,7 +186,7 @@ class Mixed:
                            hits[lo:hi], code[lo:hi])
                 with self.lock:
                     done[0] += hi - lo
-                    self.progress[f"{SPACE}: autokey ({st.aname})"] = f"{done[0]:,}/{rows:,} arrangements"
+                    self.progress[f"{self.space}: autokey ({st.aname})"] = f"{done[0]:,}/{rows:,} arrangements"
                 if on_progress:
                     on_progress(self)
 
@@ -196,7 +230,7 @@ class Mixed:
             _, tested = K.autokey_score(src, st.ca, st.cp, st.cv, crib_at, A, S, Z, o, feed, f, m, *scratch)
         what = (f"{self._name(row)}, {FAMS[f]} autokey ({FEEDS[feed]}), primer length {m}, "
                 f"{'autokey, then move letters' if o == 0 else 'move letters, then autokey'}, {st.aname}")
-        fi = Finding(SPACE, ("best autokey: " if best else "") + what, int(hits), n, int(tested), self.tried(),
+        fi = Finding(self.space, ("best autokey: " if best else "") + what, int(hits), n, int(tested), self.tried(),
                      params={"row": row, "order": o, "feed": feed, "fam": f, "period": m, "alphabet": st.alphabet})
         decrypt = lambda: self._autokey_text(st, src, o, feed, f, m, A, S, Z)
         if best:
@@ -271,7 +305,7 @@ class Mixed:
             when = (f"about {left * per / 3600:.1f} h to finish" if room >= left else
                     f"about {int(room):,} more keywords before the run's time is up")
             with self.lock:
-                self.progress[f"{SPACE}: Quagmire keywords"] = (
+                self.progress[f"{self.space}: Quagmire keywords"] = (
                     f"{finished:,}/{len(self.alphabet_words):,} keywords (now {w}), {per:.0f} s per keyword, {when}")
             if on_progress:
                 on_progress(self)
@@ -318,7 +352,7 @@ class Mixed:
         shared = len(self.cp) - len(set(slots.tolist()))
         alph = f"plain {p or 'ordinary'}, cipher {c or 'ordinary'}"
         what = f"{self._name(row)}, {lab} ({alph}), {FAMS[f]} key of length {m}, {ORDERS[o]}"
-        fi = Finding(SPACE, ("best Quagmire: " if best else "") + what, hits, len(self.cp), shared, self.tried(),
+        fi = Finding(self.space, ("best Quagmire: " if best else "") + what, hits, len(self.cp), shared, self.tried(),
                      params={"row": row, "plain": p, "cipher": c, "order": o, "fam": f, "period": m})
         decrypt = lambda: self._quag_text(src, o, f, m, ca, cv, palpha)
         if best:
@@ -367,23 +401,32 @@ class Mixed:
         return self
 
 
-def search(text, cribs, words=None, alphabet_words=None, workers=None, log=None):
+def search(text, cribs, words=None, alphabet_words=None, workers=None, log=None, table=None, space=SPACE):
     """Autokey with every arrangement, and Quagmire with the given alphabet keywords (default: the
     Kryptos and theme words only, so a standalone run takes minutes)."""
     if alphabet_words is None:
         alphabet_words = KRYPTOS_WORDS + list(T.words())
-    mx = Mixed(text, cribs, workers, log or (lambda m: None), words=words, alphabet_words=alphabet_words)
+    mx = Mixed(text, cribs, workers, log or (lambda m: None), words=words, alphabet_words=alphabet_words,
+               table=table, space=space)
     mx.run()
     for f in mx.found + list(mx.best.values()):
         f.tried = mx.tried()
     return mx.found + list(mx.best.values())
 
 
-def report(text, cribs, log=None):
-    found = search(text, cribs, log=log)
+def grid_search(text, cribs, alphabet_words=None, workers=None, log=None):
+    """Turned grids and rail fences with autokey, and with Quagmire alphabets (default: the Kryptos
+    and theme words, about two minutes)."""
+    return search(text, cribs, alphabet_words=alphabet_words, workers=workers, log=log,
+                  table=grid_table(len(L.letters(text))), space=GRID_SPACE)
+
+
+def report(text, cribs, log=None, grids=False):
+    found = grid_search(text, cribs, log=log) if grids else search(text, cribs, log=log)
     strong = sorted((f for f in found if f.full and f.chance < 1 and not f.model.startswith("best")), key=lambda f: f.chance)
     luck = [f for f in found if f.full and f.chance >= 1 and not f.model.startswith("best")]
-    lines = ["Keyword transposition with autokey or a Quagmire (Kryptos and theme words as alphabet keywords).", "",
+    what = "Turned grids and rail fences" if grids else "Keyword transposition"
+    lines = [f"{what} with autokey or a Quagmire (Kryptos and theme words as alphabet keywords).", "",
              f"Full matches unlikely to be luck: {len(strong)}"]
     for f in strong[:20]:
         lines += ["  " + f.line(), "      " + f.text]

@@ -40,6 +40,8 @@ def test_every_command_uses_real_options():
 ])
 def test_mistakes_are_reported(kind, field, value, complaint):
     data = copy.deepcopy(T.load())
+    if kind == "idea":
+        data[kind][0].pop("result", None)  # so marking it done without one is a mistake, even if it was done
     data[kind][0][field] = value
     assert any(complaint in p for p in T.problems(data))
 
