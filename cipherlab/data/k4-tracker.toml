@@ -321,6 +321,16 @@ date = 2026-12-29
 command = "--hunt --mixed --hours 10 --out hunt-mixed"
 
 [[tried]]
+id = "keyword-transposition-quagmire-all-words"
+model = "Keyword transposition with a Quagmire, every keyword as the alphabet"
+verdict = "ruled out"
+scope = "All 1,771,044 keyword arrangements (standard and Myszkowski, rows or columns), with all 737,000 keywords (595,412 distinct alphabets) as Quagmire I, II, III, and IV against KRYPTOS, testable key lengths up to 26, before or after. Full matches only."
+result = "112 full matches, where luck alone would give about 150. None reads as English: the best scores 0.10, where real text scores about 1."
+source = "--mixed --every-word run, 44 minutes on a Ryzen 7 5800X"
+date = 2026-12-29
+command = "--mixed --every-word --out hunt-column-words"
+
+[[tried]]
 id = "grid-transposition-autokey"
 model = "K3's turned grids or rail fences with autokey"
 verdict = "ruled out"
@@ -480,13 +490,14 @@ status = "open"
 [[idea]]
 id = "more-quagmire-words"
 title = "More alphabet words for transposition with a Quagmire"
-why = "Only the first 1,800 common words were tried, at about 17 seconds each. The full-match sweep was about 200 times faster than that method on the turned grids."
-first_step = "Extend sweep.py, which stops at a key's first wrong letter, from the turned grids to the keyword arrangements. Then the whole main list may fit in an overnight run."
+why = "Only the first 1,800 common words had been tried as alphabets."
+first_step = "Done: keyword-transposition-quagmire-all-words."
 related = ["keyword-transposition-quagmire"]
 promise = 3
 clarity = 3
 effort = 3
-status = "open"
+status = "done"
+result = "keyword-transposition-quagmire-all-words"
 
 [[idea]]
 id = "bigger-fractionation"
