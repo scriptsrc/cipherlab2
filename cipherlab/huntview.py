@@ -6,6 +6,7 @@ with less detail: no live progress inside parts, and no way to tell if it stoppe
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -30,17 +31,18 @@ def read(folder):
     """The run's state as a dict in status.json's shape, or None if the folder has neither file yet."""
     folder = Path(folder)
     try:
-        st = json.loads((folder / "status.json").read_text())
+        st = json.loads((folder / "status.json").read_text(encoding="utf-8"))
         st["legacy"] = False
         return st
     except (OSError, ValueError):
         pass
     try:
-        st = parse_summary((folder / "summary.txt").read_text())
+        # Older versions wrote this in the system's encoding, so don't fail on a stray accent.
+        st = parse_summary((folder / "summary.txt").read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return None
     ledger = folder / "parts-done.txt"
-    st["parts_done"] = sum(1 for line in ledger.read_text().splitlines() if line) if ledger.exists() else None
+    st["parts_done"] = sum(1 for line in ledger.read_text(encoding="utf-8").splitlines() if line) if ledger.exists() else None
     return st
 
 
@@ -104,8 +106,11 @@ def parse_summary(text):
 
 
 def alive(pid):
+    """Whether a process is running, without disturbing it."""
     if not pid:
         return False
+    if sys.platform == "win32":  # os.kill(pid, 0) would send Ctrl+C there
+        return alive_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -113,6 +118,23 @@ def alive(pid):
     except PermissionError:
         return True
     return True
+
+
+def alive_windows(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.argtypes, k32.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE
+    k32.WaitForSingleObject.argtypes, k32.WaitForSingleObject.restype = [wintypes.HANDLE, wintypes.DWORD], wintypes.DWORD
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE: enough to see whether it has exited
+    if not handle:
+        return ctypes.get_last_error() == 5  # access denied: it exists, but belongs to someone else
+    try:
+        return k32.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: still running
+    finally:
+        k32.CloseHandle(handle)
 
 
 def state(st, now=None):

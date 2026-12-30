@@ -109,7 +109,7 @@ async def test_hunt_tab_follows_a_run_folder(tmp_path):
     from tests.test_huntview import SUMMARY
 
     (tmp_path / "hunt-a").mkdir()
-    (tmp_path / "hunt-a" / "summary.txt").write_text(SUMMARY)
+    (tmp_path / "hunt-a" / "summary.txt").write_text(SUMMARY, encoding="cp1252")  # as older versions did on Windows
     app = CipherLab("k4")
     app.HUNT_ROOT = str(tmp_path)
     async with app.run_test(size=(130, 45)) as pilot:

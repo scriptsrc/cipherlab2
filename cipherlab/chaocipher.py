@@ -78,7 +78,7 @@ class Chao:
         self.index = {w: i for i, w in enumerate(self.names)}
         self.alphas = np.stack([alphabet(w) for w in self.names])
         self.done_file = done_file
-        self.done = set(open(done_file).read().split("\n")) if done_file and os.path.exists(done_file) else set()
+        self.done = set(open(done_file, encoding="utf-8").read().split("\n")) if done_file and os.path.exists(done_file) else set()
         self.pairs_tried = 0
         self.best = None  # best keyword pair
         self.found = []
@@ -122,7 +122,7 @@ class Chao:
     def _mark(self, label):
         self.done.add(label)
         if self.done_file:
-            with open(self.done_file, "a") as fh:
+            with open(self.done_file, "a", encoding="utf-8") as fh:
                 fh.write(label + "\n")
 
     def tried(self):

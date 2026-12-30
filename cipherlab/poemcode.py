@@ -114,7 +114,7 @@ class PoemCode:
         self.choose = tuple(choose)
         self.any_order = any_order
         self.done_file = done_file
-        self.done = set(open(done_file).read().split("\n")) if done_file and os.path.exists(done_file) else set()
+        self.done = set(open(done_file, encoding="utf-8").read().split("\n")) if done_file and os.path.exists(done_file) else set()
         self.keys = 0
         self.best = {}  # (alphabet, variant) -> Finding
         self.found = []
@@ -151,7 +151,7 @@ class PoemCode:
     def _mark(self, label):
         self.done.add(label)
         if self.done_file:
-            with open(self.done_file, "a") as fh:
+            with open(self.done_file, "a", encoding="utf-8") as fh:
                 fh.write(label + "\n")
 
     def run(self, deadline=float("inf"), on_progress=None):
@@ -257,9 +257,9 @@ def report(text, cribs, log=print, choose=(CHOOSE,), any_order=False, out=None, 
     def progress(p):
         log(p.progress["poem code"])
         if out:
-            (Path(out) / "summary.txt").write_text(p.summary() + "\n")
+            (Path(out) / "summary.txt").write_text(p.summary() + "\n", encoding="utf-8")
 
     pc.run(time.time() + 3600 * hours if hours else float("inf"), on_progress=progress)
     if out:
-        (Path(out) / "summary.txt").write_text(pc.summary() + "\nFinished.\n")
+        (Path(out) / "summary.txt").write_text(pc.summary() + "\nFinished.\n", encoding="utf-8")
     return pc.summary()

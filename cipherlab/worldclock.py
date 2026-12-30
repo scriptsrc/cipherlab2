@@ -51,7 +51,7 @@ class Clock:
 
 def load(path):
     faces, ene_label = [], None
-    for raw in Path(path).read_text().splitlines():
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue

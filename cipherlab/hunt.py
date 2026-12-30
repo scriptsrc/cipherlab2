@@ -465,7 +465,7 @@ class Hunt:
         with self.lock:
             if f.full:
                 self.full.append(f)
-                with open(self.out / "findings.jsonl", "a") as fh:
+                with open(self.out / "findings.jsonl", "a", encoding="utf-8") as fh:
                     fh.write(json.dumps({**asdict(f), "chance": f.chance, "at": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n")
                 if f.chance < 0.01:
                     self.log("!!! " + f.line())
@@ -489,7 +489,7 @@ class Hunt:
             for k, f in sorted(self.best.items()):
                 lines.append(f"  {k}: " + f.line())
             lines += ["", "Progress:"] + [f"  {k}: {v}" for k, v in self.progress.items()]
-            (self.out / "summary.txt").write_text("\n".join(lines) + "\n")
+            (self.out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
             self._write_status(strong)
 
     def _write_status(self, strong):
@@ -514,7 +514,7 @@ class Hunt:
             "notes": {k: v for k, v in self.progress.items() if not k.startswith("columnar")},
         }
         tmp = self.out / "status.json.tmp"
-        tmp.write_text(json.dumps(status, indent=1))
+        tmp.write_text(json.dumps(status, indent=1), encoding="utf-8")
         tmp.replace(self.out / "status.json")  # readers never see a half-written file
 
     def _heartbeat(self, stop):
@@ -691,7 +691,7 @@ class Hunt:
                 for st in sts for inv in (False, True)]
         # Finished parts are listed in parts-done.txt, so a run that was interrupted can resume.
         ledger = self.out / "parts-done.txt"
-        finished = set(ledger.read_text().split("\n")) if ledger.exists() else set()
+        finished = set(ledger.read_text(encoding="utf-8").split("\n")) if ledger.exists() else set()
         part_name = lambda st, w, first, inv: f"{w}|{first}|{st.aname}|{'inverse' if inv else 'standard'}"
         before = len(jobs)
         jobs = [j for j in jobs if part_name(*j) not in finished]
@@ -727,7 +727,7 @@ class Hunt:
             for r in rows:
                 self.record(columnar_finding(st, w, r, tried, inv))
             with self.lock:
-                with open(ledger, "a") as fh:
+                with open(ledger, "a", encoding="utf-8") as fh:
                     fh.write(part_name(st, w, first, inv) + "\n")
                 wd = self.widths[key]
                 wd["done"] += 1
@@ -809,4 +809,4 @@ class Hunt:
 
 def load_texts(folder):
     """Every .txt file in a folder, for running-key tests."""
-    return {p.stem: p.read_text(errors="ignore") for p in sorted(Path(folder).glob("*.txt"))} if folder else {}
+    return {p.stem: p.read_text(encoding="utf-8", errors="ignore") for p in sorted(Path(folder).glob("*.txt"))} if folder else {}

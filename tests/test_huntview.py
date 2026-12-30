@@ -1,5 +1,7 @@
 import json
 import os
+import subprocess
+import sys
 import time
 
 from cipherlab import hunt as H, huntview as V, kryptos
@@ -59,6 +61,17 @@ def test_running_parts_and_time_left():
     assert "Running now (1 part)" in text and "2.5/26 parts" in text and "best 22/24" in text and "About" in text
 
 
+def test_checking_a_process_leaves_it_running():
+    p = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        assert V.alive(p.pid) and V.alive(os.getpid())
+        time.sleep(0.5)
+        assert p.poll() is None and V.alive(p.pid)
+    finally:
+        p.communicate(b"\n", timeout=30)
+    assert p.returncode == 0 and not V.alive(p.pid) and not V.alive(None)
+
+
 def test_stopped_and_finished_runs_say_how_to_resume():
     gone = status(pid=2 ** 22 + 12345, updated=time.time() - 600)
     assert V.state(gone) == "stopped" and "resume" in V.render(gone, "x").plain
@@ -74,4 +87,4 @@ def test_a_real_hunt_writes_status_the_view_can_read(tmp_path):
     assert not st["legacy"] and st["finished"] and st["widths"][0]["done"] == 10
     assert V.find_runs(tmp_path) == [tmp_path / "run"]
     assert "5 columns, KRYPTOS" in V.render(st, "run").plain
-    json.loads((tmp_path / "run" / "status.json").read_text())
+    json.loads((tmp_path / "run" / "status.json").read_text(encoding="utf-8"))

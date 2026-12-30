@@ -46,7 +46,7 @@ class Double:
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
         self.sts = setups(text, cribs)
         self.done_file = done_file
-        self.done = set(done_file.read_text().split("\n")) if done_file and done_file.exists() else set()
+        self.done = set(done_file.read_text(encoding="utf-8").split("\n")) if done_file and done_file.exists() else set()
         words = L.keywords() + L.keywords_extra()
         self.all = arrangements(words, self.n)
         self.common = arrangements(L.keywords()[:COMMON], self.n)
@@ -122,7 +122,7 @@ class Double:
     def _mark(self, label):
         self.done.add(label)
         if self.done_file:
-            with open(self.done_file, "a") as fh:
+            with open(self.done_file, "a", encoding="utf-8") as fh:
                 fh.write(label + "\n")
 
     def run(self, deadline, on_progress=None):
