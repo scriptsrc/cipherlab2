@@ -50,7 +50,7 @@ def test_one_column_per_face_from_the_east_northeast_face():
 
 def test_reads_the_city_file(tmp_path):
     p = tmp_path / "clock.txt"
-    p.write_text("# comment\nENE: +3\n+2: KAIRO, ATHEN\nUTC+3: MOSKAU, BAGDAD  # note\n+5:30: NEW DELHI +30\n−4:\n")
+    p.write_text("# comment\nENE: +3\n+2: KAIRO, ATHEN\nUTC+3: MOSKAU, BAGDAD  # note\n+5:30: NEW DELHI +30\n−4:\n", encoding="utf-8")
     clock = W.load(p)
     assert [f for f, _ in clock.faces] == ["+2", "+3", "+5:30", "-4"]
     assert clock.faces[1][1] == ["MOSKAU", "BAGDAD"] and clock.ene == 1

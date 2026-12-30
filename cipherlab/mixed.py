@@ -74,7 +74,7 @@ class Mixed:
         self.cp = np.array(list(known), np.int64)
         self.plain = np.array(list(known.values()), np.int64)
         self.done_file = done_file
-        self.done = set(done_file.read_text().split("\n")) if done_file and done_file.exists() else set()
+        self.done = set(done_file.read_text(encoding="utf-8").split("\n")) if done_file and done_file.exists() else set()
         words = words or L.keywords() + L.keywords_extra()
         self.srcs, self.labels = build_table(words, self.n)
         if alphabet_words is None:
@@ -92,7 +92,7 @@ class Mixed:
     def _mark(self, label):
         self.done.add(label)
         if self.done_file:
-            with open(self.done_file, "a") as fh:
+            with open(self.done_file, "a", encoding="utf-8") as fh:
                 fh.write(label + "\n")
 
     def tried(self):
@@ -355,7 +355,7 @@ class Mixed:
             self.progress.update(sc.progress)
             self.screen_report = sc.report()
         if self.done_file:
-            (self.done_file.parent / "screen.txt").write_text(self.screen_report + "\n")
+            (self.done_file.parent / "screen.txt").write_text(self.screen_report + "\n", encoding="utf-8")
         self._mark("screen")
         if on_progress:
             on_progress(self)
