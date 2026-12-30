@@ -10,6 +10,8 @@ def main():
     p.add_argument("--port", type=int, default=8017, help="port for --web (default 8017)")
     p.add_argument("--sample", default="caesar", help="sample to open first")
     p.add_argument("--k4", action="store_true", help="print the Kryptos K4 clues and what they prove, then exit")
+    p.add_argument("--tracker", nargs="?", const="", metavar="WORD",
+                   help="print what has been tried on K4 and what to try next, then exit. WORD shows only entries that mention it")
     p.add_argument("--world-clock", metavar="FILE",
                    help="test K4 against keys from the World Clock's cities, listed in FILE (see world-clock-cities.txt); "
                         "with --hunt, include them in the hunt")
@@ -51,7 +53,11 @@ def main():
     h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
     h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
     a = p.parse_args()
-    if a.hunt:
+    if a.tracker is not None:
+        from . import tracker
+
+        print(tracker.report(word=a.tracker))
+    elif a.hunt:
         from . import hunt, kryptos
 
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}

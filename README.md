@@ -35,6 +35,16 @@ The K4 sample comes with Sanborn's four published clues filled in (EASTNORTHEAST
 The Kryptos tab lists every clue with its date and source, labelled as a clue, a hint or context, plus the solved
 sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been published.
 
+### The K4 tracker
+
+    .venv/bin/python -m cipherlab --tracker            # what to try next, then everything tried
+    .venv/bin/python -m cipherlab --tracker autokey    # only entries that mention a word
+
+The record is `cipherlab/data/k4-tracker.toml`. Each search has its scope, result, source and a verdict: **ruled out**
+(every key in the scope was tested), **no match** (partial, or could miss an answer), **can't tell** (too many keys fit
+by luck) or **not recorded**. Ideas are ranked by promise × clarity ÷ effort, which are judgement calls. After a run,
+add or update its entry; the notes at the top of the file explain the fields, and mistakes are reported when it loads.
+
 ### Quagmire and Hill ciphers
 
     .venv/bin/python -m cipherlab --quagmire --hill
@@ -158,6 +168,7 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `lang.py` scores how much letters look like a language
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
 - `hunt.py` holds the exact searches against known plaintext, and the long run
+- `tracker.py` prints the K4 tracker, `data/k4-tracker.toml`
 - `huntview.py` reads a hunt's output folder for the Hunt tab
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
