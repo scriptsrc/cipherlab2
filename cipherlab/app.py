@@ -22,6 +22,9 @@ THEMES = [
 ]
 BLOCKS = " ▁▂▃▄▅▆▇█"
 AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+KEYWORD_TIP = ("The keyword that mixes the alphabet or the square: used by the Vigenère family and dictionary attacks, "
+               "keyword vs known plaintext, Playfair, Bifid and Trifid. Four-square and Two-square take two keywords "
+               "with a comma between them, for example BAKER STREET, MORIARTY. Nihilist and ADFGVX don't use it.")
 
 
 class Columns(Static):
@@ -125,7 +128,7 @@ class CipherLab(App):
                 yield Label("Language", classes="field")
                 yield Select([("Try all five", "all")] + [(n, k) for k, n in L.NAMES.items()], value="all", allow_blank=False, id="lang")
                 yield Label("Alphabet keyword, if you know one", classes="field")
-                yield Input(placeholder="for example KRYPTOS", id="alphabet")
+                yield Input(placeholder="for example KRYPTOS", id="alphabet", tooltip=KEYWORD_TIP)
                 yield Label("Known plaintext, as position:LETTERS", classes="field")
                 yield Input(placeholder="for example 64:BERLIN 70:CLOCK", id="cribs")
             with Vertical(id="right"):
