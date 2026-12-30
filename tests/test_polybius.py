@@ -83,3 +83,8 @@ def test_lookalikes_not_claimed():
     assert analysis.analyze("72 101 108 108 111 32 119 111 114 108 100 " * 3).suggestions[0].solver != "nihilist"
     assert all(s.solver != "adfgvx" for s in analysis.analyze("A DAD GAVE A FAD").suggestions)
     assert analysis.analyze(S.HOLMES).suggestions[0].solver == "plain"
+
+
+def test_nihilist_sample_is_not_read_as_hex():
+    r = analysis.analyze(S.BY_ID["nihilist"].text)
+    assert r.layers == [] and r.suggestions[0].solver == "nihilist"

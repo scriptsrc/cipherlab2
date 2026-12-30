@@ -95,7 +95,8 @@ def test_unreadable_bytes_still_reach_the_xor_attack():
     assert [n for n, _ in E.peel(b64(data.hex().encode()))] == ["Base64", "hexadecimal"]
 
 
-@pytest.mark.parametrize("s", [s for s in S.SAMPLES if s.id not in ("layers", "xor", "homophonic")], ids=lambda s: s.id)
+# Nihilist numbers are valid hex as written; the analysis recognises them before trying encodings.
+@pytest.mark.parametrize("s", [s for s in S.SAMPLES if s.id not in ("layers", "xor", "homophonic", "nihilist")], ids=lambda s: s.id)
 def test_ciphers_are_not_taken_for_encodings(s):
     assert E.peel(s.text) == []
 

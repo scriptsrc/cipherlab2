@@ -1141,6 +1141,7 @@ def anneal_pairs(c, order, size, steps, t0):
     return best
 
 
+@fast
 def slot_counts(srcs, cp, longest):
     """How many crib letters share a key slot with an earlier one, for every arrangement and key
     length, with a key applied after moving letters. The extra last row is for a key applied before."""
