@@ -342,8 +342,9 @@ class Mixed:
                 continue
             self._quag_finding(tab, row, int(o) * 3 * (LONGEST + 1) + int(f) * (LONGEST + 1) + int(m), n, ca, cv)
 
-    def _quag_finding(self, tab, row, code, hits, ca, cv, best=False):
-        p, c, lab, palpha, ppos, calpha, cpos = tab
+    def _quag_model(self, tab, row, code, hits, best=False):
+        """The Finding for one arrangement, alphabet pair and key shape, not yet decrypted or kept."""
+        p, c, lab = tab[:3]
         m = code % (LONGEST + 1)
         f = (code // (LONGEST + 1)) % 3
         o = code // (3 * (LONGEST + 1))
@@ -352,9 +353,13 @@ class Mixed:
         shared = len(self.cp) - len(set(slots.tolist()))
         alph = f"plain {p or 'ordinary'}, cipher {c or 'ordinary'}"
         what = f"{self._name(row)}, {lab} ({alph}), {FAMS[f]} key of length {m}, {ORDERS[o]}"
-        fi = Finding(self.space, ("best Quagmire: " if best else "") + what, hits, len(self.cp), shared, self.tried(),
-                     params={"row": row, "plain": p, "cipher": c, "order": o, "fam": f, "period": m})
-        decrypt = lambda: self._quag_text(src, o, f, m, ca, cv, palpha)
+        return Finding(self.space, ("best Quagmire: " if best else "") + what, hits, len(self.cp), shared, self.tried(),
+                       params={"row": row, "plain": p, "cipher": c, "order": o, "fam": f, "period": m})
+
+    def _quag_finding(self, tab, row, code, hits, ca, cv, best=False):
+        fi = self._quag_model(tab, row, code, hits, best)
+        o, f, m = fi.params["order"], fi.params["fam"], fi.params["period"]
+        decrypt = lambda: self._quag_text(self.srcs[row].astype(np.int64), o, f, m, ca, cv, tab[3])
         if best:
             fi.text = decrypt()
             with self.lock:

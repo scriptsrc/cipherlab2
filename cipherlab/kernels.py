@@ -991,3 +991,60 @@ def screen_null(c, count, seed, maxp, mean, sd, bmean, bsd, out_z, out_b):
         d = screen_raw(y, maxp, cnt, big, raw)
         z, m, b = screen_score(raw, d, maxp, mean, sd, bmean, bsd)
         out_z[r], out_b[r] = z, b
+
+
+@fast
+def slot_pairs(srcs, cp, longest):
+    """Which crib letters must agree under a repeating key, for every arrangement and key length m.
+
+    pairs[a, m, :count[a, m]] are crib letters (i, j) that share a key slot, each j with the last
+    i before it, for a key applied after moving letters. The extra last row is for a key applied
+    before, which is the same for every arrangement. Returns (pairs, count)."""
+    rows, n = srcs.shape[0], len(cp)
+    pairs = np.zeros((rows + 1, longest + 1, n, 2), np.uint8)
+    count = np.zeros((rows + 1, longest + 1), np.uint8)
+    last = np.empty(longest + 1, np.int64)
+    for a in range(rows + 1):
+        for m in range(1, longest + 1):
+            last[:] = -1
+            k = 0
+            for i in range(n):
+                s = (cp[i] if a == rows else srcs[a, cp[i]]) % m
+                if last[s] >= 0:
+                    pairs[a, m, k, 0], pairs[a, m, k, 1] = last[s], i
+                    k += 1
+                last[s] = i
+            count[a, m] = k
+    return pairs, count
+
+
+@fast
+def tq_full(srcs, cp, ca_rows, cv_rows, pairs, count, least, out):
+    """tq_batch for full matches only. A wrong key almost always fails on its first pair, so
+    stopping there is hundreds of times faster than scoring all the crib letters.
+
+    Fills out with (q, a, order, family, m) and returns how many there are, which may be more than
+    out holds. Variant Beaufort is left out: with a mixed alphabet it is Vigenère with the key negated."""
+    rows, n, found = srcs.shape[0], len(cp), 0
+    keys = np.empty((2, n), np.int64)
+    for q in range(ca_rows.shape[0]):
+        for a in range(rows):
+            for i in range(n):
+                c, p = ca_rows[q, srcs[a, cp[i]]], cv_rows[q, i]
+                keys[0, i], keys[1, i] = need_key(c, p, 0), need_key(c, p, 1)
+            for order in range(2):
+                r = rows if order == 0 else a
+                for m in range(1, count.shape[1]):
+                    if count[r, m] < least:
+                        continue
+                    for fam in range(2):
+                        fits = True
+                        for j in range(count[r, m]):
+                            if keys[fam, pairs[r, m, j, 0]] != keys[fam, pairs[r, m, j, 1]]:
+                                fits = False
+                                break
+                        if fits:
+                            if found < len(out):
+                                out[found, 0], out[found, 1], out[found, 2], out[found, 3], out[found, 4] = q, a, order, fam, m
+                            found += 1
+    return found
