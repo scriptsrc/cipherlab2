@@ -8,7 +8,7 @@ The thoughts are Claude's, from reading the code in December 2026. Nothing here 
 | Order | Idea | Status | Depends on |
 |---|---|---|---|
 | 1 | [K4 tracker](#1-k4-tracker) | Done (PR #3) | |
-| 2 | [CyberChef ideas](#2-cyberchef-ideas) | Open | |
+| 2 | [CyberChef ideas](#2-cyberchef-ideas) | Researched, not built | |
 | 3 | [More cipher types](#3-more-cipher-types) | Open | |
 | 4 | [Zodiac Z340](#4-zodiac-z340) | Open | |
 | 5 | [Graphics cards](#5-graphics-cards) | Open | |
@@ -36,11 +36,49 @@ Quagmire or autokey.
 > See if there are any ideas in GCHQ's CyberChef that are worth using like Shannon Entropy. The "Magic" mode looks kind
 > of neat.
 
-**Thoughts:** Magic is the better half. It tries decodings recursively and ranks the results. Cipherlab already peels
-nested encodings, so this would extend that to compression and more formats. Entropy is a small addition, most useful
-for bytes; for letters, the index of coincidence already does a similar job.
+**Thoughts:** Worth borrowing: Magic's habit of trying every decoding that fits and ranking the results. Not worth
+copying: its scoring. Entropy is a small extra for bytes and adds nothing for letters.
 
-**Next step:** List the formats Magic detects that Cipherlab doesn't, and add the common ones to the encodings solver.
+**How Magic works** (CyberChef source, commit 9506a45, December 2026). About 50 operations carry a pattern saying what
+their input looks like. Magic runs every one that matches, repeats on each output up to 3 levels deep, then sorts the
+results by byte frequencies against about 40 languages, valid UTF-8, known file types, entropy and fewest steps.
+Intensive mode also tries one-byte XOR, bit rotation and character sets on the first 100 bytes. A crib filters results.
+
+**What Cipherlab does now** (tested on one short message in 45 forms). `encodings.peel` takes the first decoder that
+matches and never reconsiders, so some input is decoded wrongly:
+
+| Input | Cipherlab reads it as |
+|---|---|
+| Octal codes (`115 145 145`) | Decimal codes |
+| Binary bytes separated by commas | Hexadecimal |
+| Decimal codes that include a line break (10) | Hexadecimal |
+| Base58 whose length is a multiple of 4 | Base64 |
+| Compressed data in Base64 | Homophonic cipher, as the first attack |
+
+It doesn't recognise these at all:
+
+- **Common:** Base64 and Base32 without padding, URL escapes, HTML entities, `\\u0041` and `\\x41` escapes,
+  quoted-printable, Base85, hex dumps, and semicolons as separators.
+- **Compressed bytes:** gzip, zlib, raw deflate, bzip2, xz and zip.
+- **Puzzle forms:** 7-bit binary, Bacon written in 0 and 1, Morse with underscores, reversed Base64, and UTF-16 text.
+
+**Entropy, measured.** For letters it separates simple substitution from Vigenère no better than the index of
+coincidence (both over 99% at 97 letters). For bytes it tells short-key XOR (5.7 bits at 200 bytes) from compressed or
+random data (7.0), but not compressed from random. The limits must depend on length: Magic only tries raw deflate above
+7.5 bits, which fewer than 182 bytes can never reach.
+
+**Next steps**, in order:
+
+1. Try every decoder that fits, search a few levels deep, and rank the results with Cipherlab's own language scores.
+   Prefer readable text and fewer steps. This fixes the wrong readings above.
+2. Add the common formats, then compression with a limit on the output size, so a small input can't expand without end.
+3. For unreadable bytes, say whether entropy for that length looks like short-key XOR or like compressed or encrypted
+   data.
+4. Add the puzzle forms.
+
+Skip Magic's file, certificate, network and web formats. CyberChef is under the Apache 2.0 licence; Python's standard
+library covers most of these formats, so no code needs copying. CyberChef also has Bifid, Caesar box, Enigma and Bombe
+operations, useful for checking idea 3's results.
 
 ## 3. More cipher types
 
