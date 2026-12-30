@@ -89,6 +89,16 @@ date = 2026-12-29
 command = "--hunt"
 
 [[tried]]
+id = "running-key-carter"
+model = "Running key from the Tutankhamun books"
+verdict = "ruled out"
+scope = "Carter's The Tomb of Tut-ankh-Amen vols I and II, Carnarvon and Carter's Five Years' Explorations at Thebes, Elliot Smith's Tutankhamen (1923). Every starting letter, both directions, 3 families, 2 alphabets: about 11 million keys."
+result = "Best 9/24; about 2 such matches were expected by luck. The texts are OCR scans, but a typo breaks a match only locally, and nothing came near fitting EASTNORTHEAST alone."
+source = "Run on texts in hunt-texts/ (vol II's file is exactly 512 KiB and may be cut short)"
+date = 2026-12-27
+command = "--hunt --texts hunt-texts"
+
+[[tried]]
 id = "berlin-clock-lamps"
 model = "Key read off the Mengenlehreuhr (set-theory clock) lamps"
 verdict = "ruled out"
@@ -192,11 +202,11 @@ command = "--chaocipher"
 id = "chaocipher-any"
 model = "Chaocipher with any alphabets"
 verdict = "no match"
-scope = "A 90-second guided search. It bends the alphabets towards the clues, so it can't rule anything out."
-result = "17/24, gibberish elsewhere. No result from an overnight run is written down."
-source = "README"
-date = 2026-12-27
-command = "--hunt --chaocipher --hours 10 --out hunt-chao"
+scope = "A guided search from random starting alphabets: 144,117 restarts over 5.4 hours. It bends the alphabets towards the clues, so it can't rule anything out."
+result = "Best 20/24, gibberish elsewhere (reads as English 0.02). Only a fit that also reads as English would count."
+source = "Laptop run, hunt-chao (stopped early to free the laptop)"
+date = 2026-12-28
+command = "--hunt --chaocipher --hours 8 --out hunt-chao"
 
 # ---- moving letters, then or after a substitution ----
 
@@ -223,20 +233,20 @@ command = "--hunt --hours 6"
 [[tried]]
 id = "columnar-13"
 model = "Columnar transposition with a repeating key, every 13-column order"
-verdict = "not recorded"
-scope = "Every column order, as for 2-12 columns. Takes most of a day on 10 cores."
-result = "The search exists, but no finished K4 run is written down."
-source = "README"
+verdict = "ruled out"
+scope = "All 6.2 billion column orders, both directions, key before or after, testable lengths up to 26, 3 families, 2 alphabets. 52 parts."
+result = "Best 23/24 in both alphabets, about what luck gives in a search this size."
+source = "Laptop run, hunt-results-13: 52 of 52 parts, finished 06:20"
 date = 2026-12-27
-command = "--hunt --narrowest 13 --widest 13 --hours 24 --out hunt-13"
+command = "--hunt --narrowest 13 --widest 13 --hours 24 --out hunt-results-13"
 
 [[tried]]
 id = "columnar-13-24"
 model = "Columnar transposition with a repeating key, 13-24 columns"
 verdict = "can't tell"
-scope = "Random restarts over column orders."
-result = "About 28,000 keys fit all 24 letters, all explained by luck."
-source = "PR #1, 6-hour hunt"
+scope = "Random restarts over column orders: the 6-hour hunt, then 716,725 more runs after the 13-column search."
+result = "About 28,000 keys fit all 24 letters in the first run and 25,511 in the second, all explained by luck."
+source = "PR #1, 6-hour hunt; hunt-results-13"
 date = 2026-12-26
 command = "--hunt --hours 6"
 
@@ -253,12 +263,12 @@ command = "--keyword-columns"
 [[tried]]
 id = "double-columnar"
 model = "Double columnar keyed by words, with a repeating key"
-verdict = "not recorded"
-scope = "10,000 commonest words paired, then priority words against every arrangement."
-result = "A planted answer is found, but no K4 result is written down."
-source = "PR #1"
-date = 2026-12-27
-command = "--hunt --double --hours 10 --out hunt-double"
+verdict = "ruled out"
+scope = "Every pair from the 10,424 commonest-word arrangements, then 13,759 first keys (Kryptos words, theme words, then common words) against all 885,571 arrangements. Standard or Myszkowski, written in rows or columns, key before or after, testable lengths, 3 families, 2 alphabets. The other 98% of first keys are untested."
+result = "Best 23/24 for common pairs. Full matches only with keys of 16 letters or more, all luck: the best (WIDESPREAD then MALARIALFEVER) about 63 were expected."
+source = "12-hour laptop run (hunt-double), continued for 12.5 hours on a 64-core AWS instance (hunt-aws/hunt-double-aws)"
+date = 2026-12-28
+command = "--hunt --double --hours 12 --out hunt-double"
 
 [[tried]]
 id = "poem-code"
@@ -315,17 +325,6 @@ command = "--crib-checks"
 # ==== what to try next ====
 
 [[idea]]
-id = "record-missing-results"
-title = "Run and record the searches with no K4 result"
-why = "Double columnar and the 13-column search are built, but their K4 results aren't written down. They need only computer time."
-first_step = "Run the double columnar overnight, then record it here."
-related = ["double-columnar", "columnar-13", "chaocipher-any"]
-promise = 3
-clarity = 4
-effort = 2
-status = "open"
-
-[[idea]]
 id = "grids-strong-substitution"
 title = "K3's turned grids with a Quagmire or autokey"
 why = "This joins the two methods Sanborn is known to have used. Turned grids were only paired with a plain repeating key; Quagmire and autokey were only paired with keyword columns."
@@ -350,13 +349,13 @@ status = "open"
 [[idea]]
 id = "running-key-books"
 title = "Running keys from books and speeches Sanborn used"
-why = "K3 paraphrases Howard Carter, and the 2025 letter names Egypt and the Berlin Wall. The search already reads any folder of texts."
-first_step = "Collect Carter's 'The Tomb of Tutankhamen' and Berlin Wall speeches as .txt files, and use --texts."
-related = ["running-key-kryptos"]
+why = "K3 paraphrases Howard Carter, and the 2025 letter names Egypt and the Berlin Wall. The Carter books are done (running-key-carter); Berlin Wall texts are not."
+first_step = "Add Berlin Wall speeches and documents (Kennedy 1963, Reagan 1987, the Schabowski press conference) to hunt-texts/ as .txt files, and rerun with --texts."
+related = ["running-key-kryptos", "running-key-carter"]
 promise = 3
 clarity = 5
 effort = 2
-status = "open"
+status = "doing"
 
 [[idea]]
 id = "crib-checks-transpositions"
@@ -423,3 +422,15 @@ promise = 2
 clarity = 4
 effort = 4
 status = "open"
+
+[[idea]]
+id = "record-missing-results"
+title = "Run and record the searches with no K4 result"
+why = "Double columnar and the 13-column search are built, but their K4 results aren't written down. They need only computer time."
+first_step = "Done: double-columnar, columnar-13 and chaocipher-any now hold their results."
+related = ["double-columnar", "columnar-13", "chaocipher-any"]
+promise = 3
+clarity = 4
+effort = 2
+status = "done"
+result = "double-columnar"

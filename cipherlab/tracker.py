@@ -70,13 +70,14 @@ def report(data=None, word="", width=100):
     data = data or load()
     tried = [t for t in data["tried"] if _matches(t, word)]
     ideas = [(n, i) for n, i in enumerate(ranked(data["idea"]), 1) if _matches(i, word)]
+    done = [i for i in data["idea"] if i["status"] == "done" and _matches(i, word)]
 
     def para(label, text):
         return textwrap.fill(f"{label}{text}", width, initial_indent="      ", subsequent_indent="        ",
                              break_long_words=False, break_on_hyphens=False)
 
     out = ["KRYPTOS K4 TRACKER" + (f": entries mentioning {word!r}" if word else ""), ""]
-    if not tried and not ideas:
+    if not tried and not ideas and not done:
         return "\n".join(out + ["Nothing matches."])
     if ideas:
         out += ["What to try next, best first (promise x clarity / effort, each scored 1-5 by judgement)", ""]
@@ -87,6 +88,8 @@ def report(data=None, word="", width=100):
             if i["related"]:
                 out.append(para("Builds on: ", ", ".join(i["related"])))
             out.append("")
+    if done:
+        out += ["Done ideas", ""] + [f"  {i['title']}  [result: {i['result']}]" for i in done] + [""]
     meaning = {"ruled out": "every key in the scope was tested, and none fits if the clues are right",
                "no match": "nothing beyond luck, but the search was partial or could miss an answer",
                "can't tell": "too many keys fit by luck",
