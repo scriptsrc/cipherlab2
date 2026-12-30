@@ -115,6 +115,12 @@ def _build():
                "Common letters take turns between several numbers, so nothing stands out.", "TOSHERLOCKHOLMES"),
         Sample("playfair", "Practice 10: letters in pairs", C.playfair(MOBY, "MONARCHY"),
                "Letters are replaced two at a time, so counting single letters says little.", "CALLMEISHMAEL"),
+        Sample("bifid", "Practice 11: halves of letters", C.bifid(ALICE, C.playfair_square("WHITE RABBIT"), 7),
+               "Each letter is split into a row and a column of a 5×5 square, and the halves are mixed with their "
+               "neighbours'. Delastelle, 1895.", "ALICEWASBEGINNING"),
+        Sample("foursquare", "Practice 12: four squares", C.four_square(HOLMES, C.playfair_square("BAKER STREET"),
+               C.playfair_square("MORIARTY")),
+               "Letters are replaced two at a time, using two keyed squares. Delastelle again.", "TOSHERLOCKHOLMES"),
         Sample("goldbug", "Poe, The Gold-Bug (1843)", GOLD_BUG, "The cryptogram that made codebreaking popular.",
                "AGOODGLASSINTHEBISHOPS"),
         Sample("k1", "Kryptos K1, CIA headquarters (1990)", K1,

@@ -1,7 +1,10 @@
 import numpy as np
 import pytest
 
-from cipherlab import analysis, ciphers as C, encodings, lang as L, samples as S, solvers
+from cipherlab import analysis, ciphers as C, delastelle, encodings, lang as L, samples as S, solvers
+
+# Delastelle's attacks take seconds per language even on noise; test_delastelle.py checks them on noise.
+QUICK = [s for s in solvers.SOLVERS if s not in delastelle.SOLVERS]
 
 
 def crack(text, only=None, lang=None, **hints):
@@ -39,7 +42,7 @@ def test_k4_is_not_claimed_solved():
 def test_random_letters_never_solved(n):
     for seed in range(3):
         t = L.to_text(np.random.default_rng(seed * 100 + n).integers(0, 26, n))
-        _, res = crack(t, list(solvers.SOLVERS))
+        _, res = crack(t, QUICK)
         bad = [(c.cipher, c.lang, c.confidence, c.pretty) for c in res if c.verdict == "Solved"]
         assert not bad
 
@@ -49,7 +52,7 @@ def test_scrambled_english_never_solved(n):
     # Real letter counts in a random order: the hardest noise to reject.
     for seed in range(3):
         a = np.random.default_rng(seed).permutation(L.letters(S.HOLMES + S.MOBY))[:n]
-        _, res = crack(L.to_text(a), list(solvers.SOLVERS))
+        _, res = crack(L.to_text(a), QUICK)
         bad = [(c.cipher, c.lang, c.confidence, c.pretty) for c in res if c.verdict == "Solved"]
         assert not bad
 
