@@ -57,7 +57,7 @@ matches and never reconsiders, so some input is decoded wrongly:
 
 It doesn't recognise these at all:
 
-- **Common:** Base64 and Base32 without padding, URL escapes, HTML entities, `\\u0041` and `\\x41` escapes,
+- **Common:** Base64 and Base32 without padding, URL escapes, HTML entities, `\u0041` and `\x41` escapes,
   quoted-printable, Base85, hex dumps, and semicolons as separators.
 - **Compressed bytes:** gzip, zlib, raw deflate, bzip2, xz and zip.
 - **Puzzle forms:** 7-bit binary, Bacon written in 0 and 1, Morse with underscores, reversed Base64, and UTF-16 text.
