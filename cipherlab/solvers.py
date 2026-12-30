@@ -10,7 +10,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import encodings, kernels as K, lang as L
+from . import cribs as X, encodings, kernels as K, lang as L
 from .ciphers import key_order, keyed_alphabet, playfair_square, rail_indices, xor
 
 AZ = np.arange(26, dtype=np.int64)
@@ -30,6 +30,7 @@ class Candidate:
     how: str
     caution: str = ""
     keybits: float = 0.0
+    cribs: tuple = ()  # (letters right, letters known), when known plaintext was given
 
     @property
     def verdict(self):
@@ -518,9 +519,122 @@ def _playfair(r, lang, c, sq, keybits, how):
     return Candidate("playfair", "Playfair", shown, lang, L.to_text(arr), pretty, f, conf, how + " I and J share a cell.", caution, keybits)
 
 
-SOLVERS = {"homophonic": homophonic, "playfair": playfair, "plain": plain, "encodings": encoding, "caesar": caesar, "mono": mono, "vigenere": vigenere,
+def hint_cribs(hints):
+    """The cribs in the hints, or none if they are missing or can't be read."""
+    try:
+        return X.parse((hints or {}).get("cribs", ""))
+    except ValueError:
+        return []
+
+
+def chance_best(trials, known, alphabet=26):
+    """The most crib letters the best of this many random keys would be expected to get right."""
+    p = 1 / alphabet
+    for h in range(known, -1, -1):
+        tail = sum(math.comb(known, j) * p**j * (1 - p) ** (known - j) for j in range(h, known + 1))
+        if trials * tail >= 1:
+            return h
+    return 0
+
+
+def luck_count(trials, known, hits, alphabet=26):
+    """How many of this many random keys would be expected to get at least this many crib letters right."""
+    p = 1 / alphabet
+    return trials * sum(math.comb(known, j) * p**j * (1 - p) ** (known - j) for j in range(hits, known + 1))
+
+
+CRIB_ALPHABETS = ["", "KRYPTOS", "PALIMPSEST", "ABSCISSA"]
+MODES = (("Vigenère", 0), ("Beaufort", 1), ("Variant Beaufort", 2))
+
+
+def cribkey(r, lang, hints, stop):
+    """Every dictionary word as a repeating key, at every starting point, judged only by the cribs.
+
+    Statistics need far more than 97 letters to pick out a key; known plaintext
+    does not, because a wrong key almost never lands on the right letters."""
+    cribs, n = hint_cribs(hints), len(r.arr)
+    if not cribs or X.fits(cribs, n) or n < 12:
+        return
+    known = X.letters_at(cribs)
+    user = (hints or {}).get("alphabet", "").strip().upper()
+    alphabets = list(dict.fromkeys(CRIB_ALPHABETS + ([user] if user else [])))
+    ws = [w for w in L.keywords() + L.keywords_extra() if 3 <= len(w) <= n]
+    lengths = np.array([len(w) for w in ws], np.int64)
+    starts = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
+    raw = np.frombuffer("".join(ws).encode(), np.uint8).astype(np.int64) - 65
+    trials = int(lengths.sum()) * len(alphabets) * len(MODES)
+    chance = chance_best(trials, len(known))
+    best = -1
+    for word in alphabets:
+        s, alpha, pos, note = _alphabet({"alphabet": word})
+        cp = np.array(list(known), np.int64)
+        cc, cv = pos[r.arr[cp]], pos[np.array(list(known.values()), np.int64)]
+        flat = pos[raw]
+        for name, mode in MODES:
+            if stop.is_set():
+                return
+            hits, offs = np.empty(len(ws), np.int64), np.empty(len(ws), np.int64)
+            K.crib_words(cp, cc, cv, flat, starts, mode, hits, offs)
+            w = int(hits.argmax())
+            if hits[w] <= best:
+                continue
+            best = int(hits[w])
+            key = np.roll(flat[starts[w] : starts[w + 1]], -int(offs[w]))
+            k = np.resize(key, n)
+            c = pos[r.arr]
+            p = alpha[(c - k) % 26 if mode == 0 else (k - c) % 26 if mode == 1 else (c + k) % 26]
+            shown = L.to_text(alpha[key])
+            found = _cand(r, "cribkey", name + note, f"{shown} (the word {ws[w]}, from its letter {int(offs[w]) + 1})",
+                          lang, p, math.log2(trials),
+                          f"Tried {len(ws):,} words as a repeating key, from every starting letter, with {len(alphabets)} "
+                          f"alphabets and 3 cipher families: {trials:,} keys. Each was judged only on the {len(known)} known "
+                          f"letters. The best gets {best} right; the best of that many random keys would get about {chance}.")
+            if luck_count(trials, len(known), best) >= 0.1:
+                found.confidence = min(found.confidence, 0.1)
+                found.caution = "That is what luck alone would give, so this key is almost certainly wrong."
+            yield found
+
+
+def cribmodels(r, lang, hints, stop):
+    """Cipher models that known plaintext can test exactly, in seconds: autokey, running keys
+    from the Kryptos texts, the Berlin clock, and transposition with a repeating key."""
+    from . import hill, hunt, kryptos, quagmire, themes
+
+    cribs, n = hint_cribs(hints), len(r.arr)
+    if not cribs or X.fits(cribs, n) or n < 12:
+        return
+    text, found, tried = L.to_text(r.arr), [], []
+    for name, fn in (("autokey", lambda: hunt.autokey(text, cribs)),
+                     ("running keys from the Kryptos texts", lambda: hunt.running_key(text, cribs, kryptos.running_key_texts())),
+                     ("Berlin clock keys", lambda: hunt.berlin(text, cribs)),
+                     ("turned grids and rail fences with a repeating key", lambda: hunt.named_transpositions(text, cribs)),
+                     ("Berlin Wall and Moscow keywords", lambda: themes.search(text, cribs)),
+                     ("Quagmire alphabets from every keyword", lambda: quagmire.search(text, cribs)),
+                     ("Hill matrices up to 4x4", lambda: hill.search(text, cribs))):
+        if stop.is_set():
+            return
+        res = fn()
+        best = max(res, key=lambda f: (f.hits, f.shared), default=None)
+        tried.append(f"{name} (best {best.hits}/{best.known})" if best else name)
+        found += [f for f in res if f.full and f.text]
+    for f in sorted(found, key=lambda f: f.chance)[:5]:
+        arr = L.letters(f.text.replace("?", "X"))
+        c = _cand(r, "cribmodels", f.space.capitalize(), f.model, lang, arr, math.log2(max(f.tried, 2)),
+                  f"Fits every known letter. By luck alone, about {f.chance:.2g} wrong models of this kind would too.",
+                  keep_layout=False)
+        if f.chance > 0.01:
+            c.confidence = min(c.confidence, 0.3)
+            c.caution = "Matches like this are expected by luck in a search this size."
+        yield c
+    if not found:
+        yield Candidate("cribmodels", "None of the exact models", "-", lang, text, text, 0.0, 0.0,
+                        "Ruled out, because no key fits every known letter: " + "; ".join(tried) + ". "
+                        "For longer searches, run python -m cipherlab --hunt.")
+
+
+SOLVERS = {"cribmodels": cribmodels, "cribkey": cribkey, "homophonic": homophonic, "playfair": playfair, "plain": plain, "encodings": encoding, "caesar": caesar, "mono": mono, "vigenere": vigenere,
            "dictionary": dictionary, "columnar": columnar, "rail": rail, "turning": turning, "xor": xor_solver}
-TITLES = {"turning": "Turned grid", "playfair": "Playfair", "homophonic": "Homophonic substitution", "plain": "Already readable", "encodings": "Undo encodings", "caesar": "Caesar / affine", "mono": "Simple substitution",
+TITLES = {"cribmodels": "Exact models vs known plaintext", "cribkey": "Keyword vs known plaintext", "turning": "Turned grid", "playfair": "Playfair", "homophonic": "Homophonic substitution", "plain": "Already readable", "encodings": "Undo encodings", "caesar": "Caesar / affine", "mono": "Simple substitution",
           "vigenere": "Vigenère family", "dictionary": "Vigenère dictionary", "columnar": "Columnar transposition",
           "rail": "Rail fence", "xor": "Repeating-key XOR"}
 
@@ -530,7 +644,7 @@ def jobs_for(solvers, only_lang=None):
     for s in solvers:
         if s == "encodings":
             langs = ["en"]
-        elif s == "dictionary":
+        elif s in ("dictionary", "cribkey", "cribmodels"):
             langs = [only_lang or "en"]  # the word list is mostly English
         else:
             langs = [only_lang] if only_lang else L.LANGS
@@ -548,9 +662,26 @@ class _Halt:
         return self.stop.is_set() or self.won.get(self.job[0], self.job) != self.job
 
 
+def check_cribs(c, report, cribs):
+    """Mark a candidate with how much known plaintext it gets right. Missing
+    any of it means the answer is wrong, however well it reads."""
+    if not cribs:
+        return c
+    arr, n = L.letters(c.text), len(report.tokens) if report.tokens is not None else len(report.arr)
+    if len(arr) != n or X.fits(cribs, n):
+        return c  # letters were added or dropped, so positions no longer line up
+    got, known = X.hits(arr, cribs)
+    c.cribs = (got, known)
+    if got < known:
+        c.confidence = min(c.confidence, 0.45 * got / known)
+        c.caution = (f"Gets only {got} of the {known} known plaintext letters right. " + c.caution).strip()
+    return c
+
+
 def run(report, jobs, hints=None, on_candidate=None, on_done=None, stop=None, workers=None):
     """Run (solver, language) jobs in parallel. Returns the best candidate per job, best first."""
     stop, best, lock, won = stop or threading.Event(), {}, threading.Lock(), {}
+    cribs = hint_cribs(hints)
 
     def work(job):
         solver, lang = job
@@ -558,6 +689,7 @@ def run(report, jobs, hints=None, on_candidate=None, on_done=None, stop=None, wo
         K.seed(zlib.crc32(f"{solver}{lang}".encode()))
         try:
             for c in SOLVERS[solver](report, lang, hints or {}, _Halt(stop, won, job)):
+                c = check_cribs(c, report, cribs)
                 with lock:
                     if job not in best or better(c, best[job]):
                         best[job] = c
@@ -585,4 +717,5 @@ def rank(c):
     """Best first. Between equally convincing answers the simpler key wins:
     a complicated cipher can always imitate a simple one."""
     evidence = 7 * c.fit * sum(x.isalpha() for x in c.text) - c.keybits
-    return (-round(c.confidence, 2), -evidence)
+    known = c.cribs[0] / c.cribs[1] if c.cribs else 0  # matching known plaintext beats reading well
+    return (-round(c.confidence, 2), -known, -evidence)

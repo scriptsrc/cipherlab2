@@ -1,0 +1,61 @@
+# The World Clock (Weltzeituhr) as it stood around 1990, when K4 was made: before
+# the late-1997 renovation. Today's clock is in world-clock-cities.txt.
+#
+# Pieced together from dated photos on Wikimedia Commons, so it mixes years. The
+# names changed several times (see below); a face read from an older photo may have
+# changed by 1990. Names are listed top of the face first, as engraved.
+#
+# Photos, by Commons title:
+#   [K]    "Berlin Alexanderplatz Kaufhof.jpg": undated, but after the 1990 change
+#          from Centrum to Kaufhof and while LENINGRAD and GORKI were still engraved
+#   [1989] "Bundesarchiv Bild 183-1989-0830-028..." (30 August 1989)
+#   [1984] "Bundesarchiv Bild 183-1984-1419-014..." (April 1984)
+#   [1978] "Kelet-Berlin, Alexanderplatz, a világóra. Fortepan 73787.jpg"
+#   [1974] "Berlin Januar 1974, Weltzeituhr mit Haus des Lehrers.jpg"
+#   [1972] "Bundesarchiv Bild 183-L0328-0016..." (28 March 1972)
+#
+# Missing or uncertain:
+#   -11  two short lines in [1974], unreadable
+#   -10  three names in [1974], unreadable; the last may be HONOLULU
+#   -9   one name in [1974], unreadable; perhaps DAWSON
+#   +3   TANANARIVE is in deep shadow
+#   +7   PNOM PENH, SINGAPUR and JAKARTA are read from word shapes only
+#   +8   [K] shows four names below the ring, too narrow to read: PEKING and SHANGHAI
+#        are from [1984], MANILA from [1972], and the fourth is left out
+#   +10  [1984] also has WLADIWOSTOK, which [1989] does not show
+#   Names below the ring on +9 to +12 are from [1984] and [1972].
+#
+# Changes seen in the photos:
+#   Jan 1970: NEW YORK had a face to itself (-5), with MONTREAL, WASHINGTON and
+#     HAVANNA on -6, NEW ORLEANS and MEXICO CITY on -7, and the South American names
+#     one face west of where they are below.
+#   By 1978: those had moved. London was on +1 (Britain kept UTC+1 until 1971), and
+#     REYKYAVIK, spelled so, was on -1 with MADEIRA; AZOREN was on -2.
+#   By [K]: LONDON, REYKJAVIK and MADEIRA were on +0 and AZOREN on -1.
+#
+# Then run:  .venv/bin/python -m cipherlab --world-clock world-clock-cities-1990.txt
+
+-11:
+-10:
+-9:
+-8: VANCOUVER, SAN FRANCISCO  # [1974]
+-7: EDMONTON, DENVER  # [1974]
+-6: NEW ORLEANS, MEXICO CITY, GUATEMALA, GALAPAGOS  # [1978]
+-5: MONTREAL, WASHINGTON, NEW YORK, HAVANNA, BOGOTÁ, LIMA, QUITO, PANAMA  # [1978]
+-4: THULE, HALIFAX, ASUNCIÓN, CARACAS, LA PAZ, SANTIAGO DE CHILE  # [1978]
+-3: WESTGRÖNLAND, RIO DE JANEIRO, SÃO PAULO, MONTEVIDEO, BUENOS AIRES  # [1978]
+-2: OSTGRÖNLAND  # [1978]
+-1: AZOREN  # [K]
++0: REYKJAVIK, DUBLIN, LONDON, LISSABON, ALGIER, MADEIRA, BISSAU, CASABLANCA, CONAKRY, DAKAR, BAMAKO, ACCRA  # [K]
++1: AMSTERDAM, BERLIN, BRÜSSEL, BUDAPEST, MADRID, PARIS, PRAG, STOCKHOLM, WARSCHAU, KOPENHAGEN, WIEN, BERN, BELGRAD, ROM, TUNIS, BRAZZAVILLE, KINSHASA, LUANDA  # [K]
++2: BUKAREST, HELSINKI, SOFIA, ATHEN, NIKOSIA, BEIRUT, DAMASKUS, KAIRO, KHARTUM, LUSAKA, MAPUTO  # [K]
++3: MURMANSK, LENINGRAD, MOSKAU, KIEW, ANKARA, TEHERAN +30, BAGDAD, ADEN, SANÁ, ADDIS ABEBA, MOGADISCHU, DARESSALAM, TANANARIVE  # [K]
++4: GORKI, WOLGOGRAD, BAKU, TBILISSI, JEREWAN, KABUL +30  # [K]
++5: SWERDLOWSK, ASCHCHABAD, DELHI +30, KARACHI, COLOMBO +30, MAURITIUS  # [K]
++6: OMSK, ALMA-ATA, TASCHKENT, RANGUN +30, DACCA  # [K]
++7: KRASNOJARSK, NOWOSIBIRSK, HANOI, BANGKOK, PNOM PENH, SINGAPUR +30, JAKARTA  # [K], [1984]
++8: IRKUTSK, ULAN BATOR, PEKING, SHANGHAI, MANILA  # [1984], [1972]
++9: JAKUTSK, PHOENGJANG, TOKIO  # [1984], [1972]
++10: CHABAROWSK, MELBOURNE, SYDNEY  # [1989], [1972]
++11: MAGADAN, SACHALIN  # [1989]
++12: KAMTSCHATKA, WELLINGTON  # [1989], [1972]

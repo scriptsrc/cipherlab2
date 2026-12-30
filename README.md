@@ -8,6 +8,8 @@ It is for learning about classical ciphers. It cannot break modern encryption.
     .venv/bin/python -m cipherlab          # in the terminal
     .venv/bin/python -m cipherlab --web    # in a browser, at http://localhost:8017
 
+    .venv/bin/python -m cipherlab --k4     # print the Kryptos K4 clue sheet and exit
+
 The first run takes a few extra seconds while the solvers are compiled.
 On a new machine, create the environment first: `uv venv --python 3.13 && uv pip install -e .`
 
@@ -21,6 +23,130 @@ you know the keyword), Playfair (reliably from about 150 letters,
 shorter if the keyword is a dictionary word), columnar transposition, turned grids (as in Kryptos K3), rail fence, single-byte and repeating-key XOR, and nested encodings (Base64,
 Base32, hex, binary, decimal, Morse, Bacon, A1Z26). Languages: English, French, German, Spanish, Italian.
 
+## Known plaintext and Kryptos K4
+
+If you know some of the plaintext, enter it as `position:LETTERS` (for example `64:BERLIN 70:CLOCK`, counting from 1).
+Cipherlab then says what those letters prove on their own: whether transposition alone is possible, where letters
+encrypt to themselves, and which repeating-key lengths are ruled out for Vigenère and Beaufort. Every result is checked
+against them, and an answer that misses any known letter can't be marked solved. A keyword attack tries every dictionary
+word as a repeating key, from every starting letter, judged only on the known letters.
+
+The K4 sample comes with Sanborn's four published clues filled in (EASTNORTHEAST at 22–34, BERLINCLOCK at 64–74).
+The Kryptos tab lists every clue with its date and source, labelled as a clue, a hint or context, plus the solved
+sections. K4 is still unsolved: its plaintext was found in 2025 but hasn't been published.
+
+### Quagmire and Hill ciphers
+
+    .venv/bin/python -m cipherlab --quagmire --hill
+
+The Quagmire search treats K4 as a Vigenère with keyword-mixed alphabets. K1 and K2 used KRYPTOS on both sides (Quagmire III); this tries every one of the 736,000 keywords on the plain side only (I), the cipher side only (II), both sides (III), and against KRYPTOS, PALIMPSEST or ABSCISSA on the other side (IV), Vigenère- and Beaufort-style, at every key length the cribs can test. About 10 seconds. The Hill search tries every 2×2, 3×3 and 4×4 matrix, in both alphabets, both directions and every block offset, in about a second. Both run in the hunt, the crib checks and the app's known-plaintext attack.
+
+### Keys that change as they go
+
+    .venv/bin/python -m cipherlab --keystreams
+
+Three kinds of key that don't repeat the way the repeating-key searches assume, each tested exactly against the cribs:
+
+- **Progressive keys:** a repeating key that moves on by a fixed step each time it repeats, at every testable length, step and starting point, in both alphabets. Under a second.
+- **Number keys (Gronsfeld, Gromark):** key values are digits 0–9 added within a mixed alphabet. Whatever rule makes the digits, every crib key value must then be a digit, so every alphabet pair from the keyword lists (and Gromark's column-mixed alphabets for the Kryptos and theme words) is tested at once. Luck is counted over distinct key-value patterns, since many keyword alphabets give the same ones. Gromark-style rules (k[i] = k[i−a] + k[i−b] mod 10, seeds up to 6 digits) then run on any pair that passes. About a minute.
+- **Seed-grown keys:** k[i] = k[i−a] + k[i−b] mod 26 from every seed of up to 5 letters, in both alphabets. About 20 seconds.
+
+The hunt runs all three; the crib checks rerun the progressive keys.
+
+### Chaocipher
+
+    .venv/bin/python -m cipherlab --chaocipher                                  # keyword alphabets only, minutes
+    .venv/bin/python -m cipherlab --hunt --chaocipher --hours 10 --out hunt-chao  # then a guided search all night
+
+Byrne's Chaocipher permutes both alphabets after every letter, so its key never repeats in a pattern. The key is the pair of starting alphabets. The exact search tries every word's keyword alphabet with itself, and each priority word (the alphabet in order, the Kryptos words, the Berlin Wall and Moscow keywords) against every word, both ways round: about 175 million pairs. In the hunt, a guided search (simulated annealing over any two alphabets) then runs until time is up. It bends both alphabets towards the cribs, so its crib count alone proves nothing (90 seconds on K4 reaches 17 of 24 with gibberish elsewhere); only an answer that also reads as English counts. Finished priority words are listed in `chaocipher-done.txt`, so rerunning resumes.
+
+### Keyword columnar
+
+    .venv/bin/python -m cipherlab --keyword-columns
+
+Every word in the keyword lists as a column key at its own width (4 to 48 columns), in standard columnar and Myszkowski form (columns under a repeated letter read together, row by row), written in rows or in columns, then a repeating key before or after, in all three families and both alphabets. Past 13 columns, a random search over column orders always finds luck matches; a keyword is one guess, so a word that fits every known letter would stand out. Words giving the same arrangement are tried once. It takes minutes; the hunt runs it too.
+
+### Double columnar (overnight)
+
+    .venv/bin/python -m cipherlab --hunt --double --hours 10 --out hunt-double
+
+Two keyword column orders in a row, then a repeating key: the classic Cold War hand cipher. After the quick searches, it pairs the 10,000 commonest words with each other (about an hour), then tries first keys in priority order (Kryptos words, theme words, then the commonest words) against every arrangement from the whole list as the second key, until time runs out. Each first key against the whole list takes about 15 seconds. Progress shows in the Hunt tab; finished first keys are listed in `double-done.txt`, so rerunning the same command resumes.
+
+### Transposition with autokey or a Quagmire (overnight)
+
+    .venv/bin/python -m cipherlab --hunt --mixed --hours 10 --out hunt-mixed
+
+The transposition searches above pair moving letters only with a plain repeating key. This one combines every keyword arrangement (all 1.77 million: standard and Myszkowski, written in rows or columns) with stronger substitutions, before or after moving the letters:
+
+* autokey, with plaintext or ciphertext feeding the key, in all three families, primers of 1 to 26 letters, in the ordinary and KRYPTOS alphabets. Every arrangement takes about 16 seconds in all;
+* a Quagmire with keyword alphabets (I, II, III, and IV against KRYPTOS), with a repeating key of every testable length. Each keyword takes about 17 seconds against every arrangement, so they go in priority order (Kryptos words, theme words, then the commonest words) until time is up.
+
+Progress shows in the Hunt tab, and finished keywords are listed in `mixed-done.txt`, so rerunning resumes. Without `--hunt`, `--mixed` runs autokey and the Kryptos and theme words in a few minutes.
+
+### Statistics screen between layers
+
+    .venv/bin/python -m cipherlab --screen
+
+The crib tests only recognise second layers someone wrote a check for. The screen asks a looser question of every keyword arrangement, assuming the letters were moved last: undo the move, and does the text in between look like a simpler cipher's output? A transposition never changes letter counts, so it measures two statistics that depend on position: a period signal (each column of some period looking like one alphabet, the mark of a repeating key) and a pair signal (letter pairs repeating more than chance, the mark of a simple substitution of English). Luck is judged by running the same statistics on four random reorderings of K4's letters for every arrangement, so "expected by luck" is a plain count. The top candidates also show their best crib score, so the two kinds of evidence can be compared. It takes about a minute, and `--hunt --mixed` runs it first and writes `screen.txt`. With only 97 letters the signals are weak: on K4 nothing stands out from luck, and the strongest period signal (AUTOTELISM, period 10) fits only 10–11 of the 24 known letters at that key length.
+
+### SOE poem code
+
+    .venv/bin/python -m cipherlab --poem-code 5 --any-order --out poem-5-any
+
+The WWII SOE poem code: the agent picks five words from a memorized poem, numbers their letters alphabetically to make a column key, and does a columnar transposition twice with that key. Here the "poems" are K1, K2 and K3 as carved and the sculpture's Morse text. The search tries every choice of words (in poem order, or in any order with `--any-order`), using the key once or twice, written in rows or columns, then a repeating key in every family and both alphabets. `--poem-code 4,6` tries 4- and 6-word keys. With `--out`, finished parts are listed in `poem-done.txt`, so rerunning resumes. On K4, 4, 5 and 6 words in poem order and 4 and 5 words in any order (3.6 billion keys in all) give nothing beyond luck.
+
+### Crib checks
+
+    .venv/bin/python -m cipherlab --crib-checks
+
+In case a clue is wrong: Sanborn made spelling mistakes in K1–K3, and K2's ciphertext was missing a letter. This reruns the fast exact searches (dictionary words, autokey, running keys, Berlin clock lamps, turned grids and rail fences, theme words, the World Clock) with 35 crib sets: each crib alone, each crib shifted one or two places, and each of the 24 known letters left out in turn. A full match with one letter left out is a near miss with that letter wrong. 'Expected by luck' is multiplied by the number of crib sets tried, so a hit here is still judged fairly. It takes about 10 minutes; the hunt runs it too.
+
+### The keyword lists
+
+`cipherlab/data/keywords.txt.gz` holds 297,000 words from word-frequency data, used by every keyword attack. The known-plaintext searches also read `keywords_extra.txt.gz`: 440,000 rarer words, names and phrases run together (up to 48 letters) from Grady Ward's public-domain Moby word lists, plus a few rare words near Kryptos's themes (ANALEMMA, GNOMON, LOXODROME…). Rebuild it with `python tools/build_extra_keywords.py FOLDER`, where FOLDER holds Moby's single, compound, crosswd, names and places files from Project Gutenberg ebook #3201.
+
+### Berlin Wall and Moscow keywords
+
+    .venv/bin/python -m cipherlab --themes
+
+Tries 87 words and phrases from K4's stated theme (the fall of the Berlin Wall in 1989) and from Moscow, which lies east-northeast of the clock: CHECKPOINTCHARLIE, IRONCURTAIN, GLASNOST, MOSCOWRULES and the like, in English, German and Russian forms. Each is tried as a repeating key, as the keyword of a mixed alphabet, and as the keyword of a columnar transposition followed by a repeating key. Long keywords matter most there: a random search over 13 or more columns can't tell an answer from luck, but a named keyword is one guess. Edit the list in `cipherlab/themes.py`. The hunt and the app's known-plaintext attack include it.
+
+### The World Clock
+
+Sanborn's 2025 letter says BERLINCLOCK means the World Clock at Alexanderplatz: a drum of 24 faces, one per time
+zone, engraved with city names. The names were read from photos: `world-clock-cities.txt` is today's clock, and
+`world-clock-cities-1990.txt` is the clock around 1990, when K4 was made (three faces are unreadable, and it mixes
+photos from several years). Each has one line per face, and can take an `ENE:` line naming the face that points
+east-northeast.
+
+    .venv/bin/python -m cipherlab --world-clock world-clock-cities-1990.txt
+
+It tests the names read round the drum as a running key (from every letter, from each face, and from the
+east-northeast face), each name as a repeating key and as an alphabet keyword, and 24 columns, one per face, read
+from each face in turn. Any key that repeats every 24 letters, one letter per face, is already ruled out. Add
+`--world-clock FILE` to `--hunt` to include these in a long run.
+
+### Long searches
+
+    .venv/bin/python -m cipherlab --hunt --hours 6            # uses every core but one
+    .venv/bin/python -m cipherlab --hunt --texts my-books/    # also try .txt files as running keys
+    .venv/bin/python -m cipherlab --hunt --narrowest 13 --widest 13 --hours 24 --out hunt-13   # every 13-column order
+
+The hunt tests cipher models against K4's clues exactly: for each model it works out the most clue letters any key
+could get right, so a model that falls short is ruled out completely. It covers autokey (any primer length), running
+keys (the Kryptos texts and your own), keys read off the Berlin clock, turned grids and rail fences followed by a
+repeating key, every columnar order up to `--widest` columns (12 by default, both directions, with the key applied
+before or after), then random restarts over 13 to 24 columns until time runs out. Results go to
+`hunt-results/summary.txt`, rewritten as it goes. A full match is only interesting if its "expected by luck" figure
+is well below 1: past about 15 columns, 24 known letters can't single out one arrangement.
+
+Each finished part of the every-order search is listed in `parts-done.txt` in the output folder. Run the same command
+again after an interruption and it skips those parts. The 13-column search takes most of a day on 10 cores.
+
+To follow a hunt, open the app's **Hunt** tab (tab 5). It finds output folders in the current directory and shows,
+every 2 seconds: whether the run is still going, any full match luck can't explain, each width of the every-order
+search with progress inside the parts still running, a rough time left, and the best result in each space.
+
 Hill, ADFGVX, double transposition, Enigma and
 ciphers that combine homophones with transposition (Zodiac's 340) are not covered.
 
@@ -30,6 +156,10 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `solvers.py` holds the attacks: one generator per cipher. Add one here and list it in `SOLVERS`
 - `kernels.py` holds the hot loops, compiled by numba, which release Python's lock so threads use every core
 - `lang.py` scores how much letters look like a language
+- `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
+- `hunt.py` holds the exact searches against known plaintext, and the long run
+- `huntview.py` reads a hunt's output folder for the Hunt tab
+- `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
 - `app.py` is the Textual interface
 - `tools/build_models.py` rebuilds the language data (needs `wordfreq`)

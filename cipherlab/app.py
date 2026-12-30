@@ -12,7 +12,7 @@ from textual.widgets import (Button, DataTable, Footer, Input, Label, ProgressBa
                              TabbedContent, TabPane, TextArea)
 from textual.widgets.selection_list import Selection
 
-from . import analysis, lang as L, samples, solvers
+from . import analysis, cribs as X, huntview, kryptos, lang as L, samples, solvers
 
 THEMES = [
     Theme("cipher-dark", dark=True, primary="#3987e5", secondary="#7d8794", accent="#3987e5", foreground="#e6e8eb",
@@ -96,6 +96,11 @@ class CipherLab(App):
     #table { height: auto; max-height: 14; background: $background; scrollbar-size-horizontal: 0; }
     .-narrow #table { max-height: 5; }
     #answer { height: 1fr; margin: 1 0; padding: 0 1; border-left: outer $primary; }
+    #hunthead { margin-bottom: 1; }
+    #huntlabel { width: auto; padding: 1 1 0 0; }
+    #huntdir { width: 1fr; max-width: 50; }
+    .-narrow #huntlabel { display: none; }
+    .-narrow #hunthead { margin-bottom: 0; }
     """
 
     def __init__(self, sample="caesar"):
@@ -121,6 +126,8 @@ class CipherLab(App):
                 yield Select([("Try all five", "all")] + [(n, k) for k, n in L.NAMES.items()], value="all", allow_blank=False, id="lang")
                 yield Label("Alphabet keyword, if you know one", classes="field")
                 yield Input(placeholder="for example KRYPTOS", id="alphabet")
+                yield Label("Known plaintext, as position:LETTERS", classes="field")
+                yield Input(placeholder="for example 64:BERLIN 70:CLOCK", id="cribs")
             with Vertical(id="right"):
                 with TabbedContent(id="tabs"):
                     with TabPane("1 Evidence", id="evidence"):
@@ -151,15 +158,26 @@ class CipherLab(App):
                             yield Button("Next layer", id="next", tooltip="Use this result as the new ciphertext")
                             yield Button("Copy text", id="copy")
                             yield Button("Stop", id="halt")
+                    with TabPane("4 Kryptos", id="kryptos"):
+                        with VerticalScroll():
+                            yield Static(id="clues")
+                    with TabPane("5 Hunt", id="hunt"):
+                        with Horizontal(classes="row", id="hunthead"):
+                            yield Label("Long search to follow", classes="sub", id="huntlabel")
+                            yield Select([], prompt="No hunt output found", id="huntdir", allow_blank=True)
+                        with VerticalScroll(id="huntscroll"):
+                            yield Static(id="huntview")
         yield Footer()
 
     def on_mount(self):
         for t in THEMES:
             self.register_theme(t)
         self.theme = "cipher-dark"
-        self.query_one(DataTable).add_columns("Verdict", "Trust", "Cipher", "Language", "Reads as")
+        self.query_one(DataTable).add_columns("Verdict", "Trust", "Cribs", "Cipher", "Language", "Reads as")
+        self.query_one("#clues").update(clue_sheet())
         self.query_one("#progress").display = False
         self.set_interval(0.2, self.refresh_results)
+        self.set_interval(2, self.refresh_hunt)
         self.theme_changed_signal.subscribe(self, lambda _: self.draw())
         self.warm_up()
 
@@ -182,6 +200,7 @@ class CipherLab(App):
         self.history.clear()
         self.query_one("#note").update(s.note)
         self.query_one("#alphabet", Input).value = s.alphabet
+        self.query_one("#cribs", Input).value = s.cribs
         self.query_one("#cipher", TextArea).load_text(s.text)
         self.query_one("#tabs", TabbedContent).active = "evidence"
 
@@ -194,6 +213,7 @@ class CipherLab(App):
         self.history.clear()
         self.query_one("#note").update("Paste or type a ciphertext below.")
         self.query_one("#alphabet", Input).value = ""
+        self.query_one("#cribs", Input).value = ""
         box = self.query_one("#cipher", TextArea)
         box.load_text("")
         box.focus()
@@ -201,6 +221,7 @@ class CipherLab(App):
 
     @on(TextArea.Changed, "#cipher")
     @on(Select.Changed, "#lang")
+    @on(Input.Changed, "#cribs")
     def changed(self):
         if getattr(self, "_debounce", None):
             self._debounce.stop()
@@ -212,7 +233,8 @@ class CipherLab(App):
         self.run_id += 1
         self.running, self.found, self.shown, self.pick = False, {}, [], None
         lang = self.query_one("#lang", Select).value
-        self.report = analysis.analyze(self.query_one("#cipher", TextArea).text, None if lang == "all" else lang)
+        self.report = analysis.analyze(self.query_one("#cipher", TextArea).text, None if lang == "all" else lang,
+                                       self.query_one("#cribs", Input).value)
         self.query_one("#progress").display = False
         self.query_one("#status").update("Nothing has run yet. Choose attacks in tab 2, or press Ctrl+G.")
         self.query_one(DataTable).clear()
@@ -228,6 +250,12 @@ class CipherLab(App):
         facts = Text()
         for f in r.facts:
             facts.append("• " + f + "\n")
+        if r.crib_facts:
+            facts.append("\nKnown plaintext\n", "bold")
+            for f in r.crib_facts:
+                facts.append("• " + f + "\n")
+            if r.cribs:
+                facts.append("\n" + kryptos.alignment(r.text, r.cribs, width=48) + "\n")
         self.query_one("#facts").update(facts if r.raw else Text("Paste a ciphertext on the left, or pick a sample."))
         self.query_one("#charts").display = (len(r.arr) >= 8 and not r.layers) or r.tokens is not None
         self.query_one("#keylength").display = self.query_one("#periods").display = r.tokens is None
@@ -325,7 +353,8 @@ class CipherLab(App):
         self.query_one("#progress").display = True
         self.query_one("#tabs", TabbedContent).active = "results"
         self.query_one(DataTable).focus()
-        self.crack(self.report, jobs, {"alphabet": self.query_one("#alphabet", Input).value}, self.stop, self.run_id)
+        hints = {"alphabet": self.query_one("#alphabet", Input).value, "cribs": self.query_one("#cribs", Input).value}
+        self.crack(self.report, jobs, hints, self.stop, self.run_id)
 
     @work(thread=True, group="crack")
     def crack(self, report, jobs, hints, stop, run_id):
@@ -389,7 +418,8 @@ class CipherLab(App):
         for job, c in self.shown:
             layer = c.solver == "encodings" and c.verdict != "Solved"
             verdict = Text("Decoded", v["primary"]) if layer else Text(c.verdict, ink[c.verdict])
-            table.add_row(verdict, "-" if layer else f"{c.confidence:.0%}", c.cipher, L.NAMES.get(c.lang, "-"),
+            cribs = f"{c.cribs[0]}/{c.cribs[1]}" if c.cribs else "-"
+            table.add_row(verdict, "-" if layer else f"{c.confidence:.0%}", cribs, c.cipher, L.NAMES.get(c.lang, "-"),
                           Text(" ".join(c.pretty[:60].split())), key="/".join(job))
         keys = ["/".join(j) for j, _ in self.shown]
         if keys:
@@ -409,6 +439,8 @@ class CipherLab(App):
         t.append(c.pretty.strip()[:4000] + "\n\n")
         t.append("Key  ", "bold"); t.append(c.key + "\n")
         t.append("How  ", "bold"); t.append(c.how + "\n")
+        if c.cribs:
+            t.append("Cribs  ", "bold"); t.append(f"{c.cribs[0]} of {c.cribs[1]} known letters right\n")
         if c.caution:
             t.append("Careful  ", "bold " + self.theme_variables["warning"]); t.append(c.caution + "\n")
         self.query_one("#detail").update(t)
@@ -450,6 +482,67 @@ class CipherLab(App):
     def action_halt(self):
         if self.running:
             self.stop.set()
+
+    HUNT_ROOT = "."
+
+    @on(TabbedContent.TabActivated, "#tabs")
+    def tab_changed(self, e):
+        if e.pane.id == "hunt":
+            self.refresh_hunt()
+
+    @on(Select.Changed, "#huntdir")
+    def hunt_picked(self, e):
+        self.refresh_hunt()
+
+    def refresh_hunt(self):
+        """Redraw the Hunt tab from the chosen folder's status, while the tab is showing."""
+        if self.query_one("#tabs", TabbedContent).active != "hunt":
+            return
+        pick = self.query_one("#huntdir", Select)
+        try:
+            runs = [str(d) for d in huntview.find_runs(self.HUNT_ROOT)]
+        except OSError:
+            runs = []
+        if [str(o) for o in getattr(self, "_hunt_runs", [])] != runs:
+            self._hunt_runs = runs
+            chosen = pick.value if pick.value in runs else (runs[0] if runs else Select.BLANK)
+            with pick.prevent(Select.Changed):
+                pick.set_options([(r, r) for r in runs])
+                pick.value = chosen
+        view = self.query_one("#huntview", Static)
+        if pick.value is Select.BLANK or not runs:
+            view.update(huntview.none_found(self.HUNT_ROOT))
+            return
+        v = self.theme_variables
+        ink = {"success": v["success"], "warning": v["warning"], "primary": v["primary"], "muted": "dim"}
+        view.update(huntview.render(huntview.read(pick.value), pick.value, ink=ink))
+
+
+def clue_sheet():
+    """The Kryptos tab: K4 with its clues in place, what they prove, and where they came from."""
+    t = Text()
+    t.append("Kryptos K4\n", "bold")
+    t.append("97 letters, unsolved by cryptanalysis. Pick the K4 sample to work on it with these clues filled in.\n\n", "dim")
+    t.append(kryptos.alignment(width=49) + "\n\n")
+    t.append("What the clues prove on their own\n", "bold")
+    for f in X.analyse(L.letters(kryptos.K4), kryptos.CRIBS):
+        t.append("• " + f + "\n")
+    t.append("\nKey letters the clues would need, in order (a repeating key would repeat here)\n", "bold")
+    c = L.letters(kryptos.K4)
+    for a in ("", "KRYPTOS"):
+        for fam, (name, rule) in X.FAMILIES.items():
+            label = f"{name}, {'KRYPTOS' if a else 'ordinary'} alphabet ({rule})"
+            t.append(f"{label:<48}", "dim"); t.append(X.key_text(X.implied_key(c, kryptos.CRIBS, fam, a), a) + "\n")
+    t.append("\nPublished clues\n", "bold")
+    tag = {"crib": "Clue  ", "hint": "Hint  ", "context": "Context  "}
+    for cl in kryptos.CLUES:
+        t.append(tag[cl.kind], "bold" if cl.kind != "context" else "dim")
+        t.append(f"{cl.when}. {cl.text}\n")
+        t.append(f"    {cl.source}\n", "dim")
+    t.append("\nThe solved sections\n", "bold")
+    for name, (how, text) in kryptos.SOLVED.items():
+        t.append(f"{name}  ", "bold"); t.append(how + "\n", "dim"); t.append(text + "\n\n")
+    return t
 
 
 def table_has_focus(app):

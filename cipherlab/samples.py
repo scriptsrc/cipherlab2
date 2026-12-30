@@ -90,6 +90,7 @@ class Sample:
     note: str
     answer: str | None = None  # start of the plaintext, letters only
     alphabet: str = ""
+    cribs: str = ""  # known plaintext, as position:LETTERS
 
 
 def _build():
@@ -125,7 +126,9 @@ def _build():
                "No letters are changed here, only moved. The text is based on Howard Carter's account of Tutankhamun's tomb.",
                "SLOWLYDESPARATLYSLOWLY"),
         Sample("k4", "Kryptos K4 (no published solution)", K4,
-               "Expect to fail. The answer is known to a few people but has not been published."),
+               "Unsolved. Sanborn's four clues are filled in as known plaintext. The plaintext was found in his papers in "
+               "2025 and sold at auction, but it and the method are unpublished. See the Kryptos tab.",
+               alphabet="KRYPTOS", cribs="22:EASTNORTHEAST 64:BERLINCLOCK"),
         Sample("pt109", "PT-109 rescue message (1943)", PT109,
                "Real wartime Playfair, about John F. Kennedy's sunken boat. Short, so it takes the solver several attempts.", "PTBOATONEOWENINE"),
         Sample("z408", "Zodiac 408 (1969)", Z408,
