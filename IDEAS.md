@@ -8,7 +8,7 @@ The thoughts are Claude's, from reading the code in December 2026. Nothing here 
 | Order | Idea | Status | Depends on |
 |---|---|---|---|
 | 1 | [K4 tracker](#1-k4-tracker) | Done (PR #3) | |
-| 2 | [CyberChef ideas](#2-cyberchef-ideas) | Researched, not built | |
+| 2 | [CyberChef ideas](#2-cyberchef-ideas) | Decoder ranking and common formats built | |
 | 3 | [More cipher types](#3-more-cipher-types) | Open | |
 | 4 | [Zodiac Z340](#4-zodiac-z340) | Open | |
 | 5 | [Graphics cards](#5-graphics-cards) | Open | |
@@ -44,10 +44,10 @@ their input looks like. Magic runs every one that matches, repeats on each outpu
 results by byte frequencies against about 40 languages, valid UTF-8, known file types, entropy and fewest steps.
 Intensive mode also tries one-byte XOR, bit rotation and character sets on the first 100 bytes. A crib filters results.
 
-**What Cipherlab does now** (tested on one short message in 45 forms). `encodings.peel` takes the first decoder that
-matches and never reconsiders, so some input is decoded wrongly:
+**What Cipherlab did before** (tested on one short message in 45 forms). `encodings.peel` took the first decoder that
+matched and never reconsidered, so some input was decoded wrongly:
 
-| Input | Cipherlab reads it as |
+| Input | Cipherlab read it as |
 |---|---|
 | Octal codes (`115 145 145`) | Decimal codes |
 | Binary bytes separated by commas | Hexadecimal |
@@ -55,7 +55,7 @@ matches and never reconsiders, so some input is decoded wrongly:
 | Base58 whose length is a multiple of 4 | Base64 |
 | Compressed data in Base64 | Homophonic cipher, as the first attack |
 
-It doesn't recognise these at all:
+It didn't recognise these at all:
 
 - **Common:** Base64 and Base32 without padding, URL escapes, HTML entities, `\u0041` and `\x41` escapes,
   quoted-printable, Base85, hex dumps, and semicolons as separators.
@@ -67,14 +67,14 @@ coincidence (both over 99% at 97 letters). For bytes it tells short-key XOR (5.7
 random data (7.0), but not compressed from random. The limits must depend on length: Magic only tries raw deflate above
 7.5 bits, which fewer than 182 bytes can never reach.
 
+**Built:** every decoder that fits is tried and the results ranked, which fixes the wrong readings above, and the common
+and compressed formats are added.
+
 **Next steps**, in order:
 
-1. Try every decoder that fits, search a few levels deep, and rank the results with Cipherlab's own language scores.
-   Prefer readable text and fewer steps. This fixes the wrong readings above.
-2. Add the common formats, then compression with a limit on the output size, so a small input can't expand without end.
-3. For unreadable bytes, say whether entropy for that length looks like short-key XOR or like compressed or encrypted
+1. For unreadable bytes, say whether entropy for that length looks like short-key XOR or like compressed or encrypted
    data.
-4. Add the puzzle forms.
+2. Add the puzzle forms.
 
 Skip Magic's file, certificate, network and web formats. CyberChef is under the Apache 2.0 licence; Python's standard
 library covers most of these formats, so no code needs copying. CyberChef also has Bifid, Caesar box, Enigma and Bombe
