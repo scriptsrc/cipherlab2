@@ -116,11 +116,26 @@ The transposition searches above pair moving letters only with a plain repeating
 
 Progress shows in the Hunt tab, and finished keywords are listed in `mixed-done.txt`, so rerunning resumes. Without `--hunt`, `--mixed` runs autokey and the Kryptos and theme words in a few minutes.
 
+    .venv/bin/python -m cipherlab --mixed --every-word --out hunt-column-words
+
+This tries all 737,000 keywords as the Quagmire alphabet over every keyword arrangement, looking only for keys that fit every known letter. It takes about 45 minutes on 8 cores and 1 GB or more of memory. Expect about 150 full matches by luck on K4: they are listed with the best-reading first, and only one that reads as English matters. With `--out`, rerunning resumes.
+
 ### K3's turned grids with autokey or a Quagmire
 
     .venv/bin/python -m cipherlab --grid-mixed
 
 The same autokey and Quagmire tests, over K3's kind of transposition instead of keyword columns: every turned grid the hunt knows (one or two turns, rows of 2 to 48, either direction) and every rail fence, each also undone the other way. That is 22,188 arrangements, so autokey takes under a second and the Kryptos and theme words as Quagmire alphabets take under a minute. The hunt runs it in its quick phase.
+
+    .venv/bin/python -m cipherlab --grid-mixed --every-word --out hunt-grid-words
+
+This tries all 737,000 keywords as the Quagmire alphabet over the same arrangements. It looks only for keys that fit every known letter and drops a key at its first wrong one, so it takes about 6 minutes on 8 cores, but it doesn't report near misses. Words that give the same alphabet are tried once. With `--out`, rerunning resumes.
+
+### Text as the key
+
+    .venv/bin/python -m cipherlab --phrase-keys                    # the Kryptos texts and World Clock names
+    .venv/bin/python -m cipherlab --phrase-keys --texts my-books/  # and your own .txt files
+
+Repeating keys of 27 to 29 letters are the only lengths up to 48 that K4's clues can't test, so this tries every stretch of that length in a set of texts. It also asks a wider question. If K4 were one layer keyed by text, the clues would reveal 13 and then 11 letters of that text in a row. They read like random letters in every family and both alphabets, so no ordinary text is the key on its own, from any book.
 
 ### Statistics screen between layers
 
@@ -200,6 +215,8 @@ ciphers that combine homophones with transposition (Zodiac's 340) are not covere
 - `cribs.py` works out what known plaintext proves; `kryptos.py` holds the Kryptos clues, with sources
 - `hunt.py` holds the exact searches against known plaintext, and the long run
 - `tracker.py` prints the K4 tracker, `data/k4-tracker.toml`
+- `sweep.py` tries every keyword as a Quagmire alphabet, for full matches only
+- `textkey.py` tests whether the key could be a piece of text
 - `huntview.py` reads a hunt's output folder for the Hunt tab
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
