@@ -69,6 +69,47 @@ def number_table(uni, size=52, seed=0):
     return {chr(65 + i): [next(it) for _ in range(n)] for i, n in enumerate(share)}
 
 
+# The Zodiac's symbols: 24 stand-ins in the style of his hand-drawn ones, used in pairs
+# so every letter can have several of its own (the real 340 was a plain substitution).
+ZODIAC24 = "0123456789!?()#@%&*+=/:,"
+
+
+def zodiac_table(uni, size=52, seed=0):
+    """Symbol pairs shared out so common letters get more of them, each pair to one letter."""
+    pairs = [ZODIAC24[i] + ZODIAC24[j] for i in range(24) for j in range(24)]
+    symbols = [str(p) for p in np.random.default_rng(seed).permutation(np.array(pairs))[:size]]
+    share = np.ones(26, int)
+    while share.sum() < size:
+        share[np.argmax(uni / share)] += 1
+    it = iter(symbols)
+    return {chr(65 + i): [next(it) for _ in range(n)] for i, n in enumerate(share)}
+
+
+def diagonal_indices(n, width):
+    """Cells of a row-by-row grid, in the order read off along its diagonals."""
+    return np.array(sorted(range(n), key=lambda i: (i // width + i % width, i // width)), np.int64)
+
+
+def z340(text, table, width, seed=0):
+    """The Zodiac's second cipher as Cipherlab plays it: each letter becomes one of several
+    symbol pairs, then the pairs are read off along the diagonals of a `width`-column grid."""
+    rng = np.random.default_rng(seed)
+    syms = [str(rng.choice(table[c])) for c in to_text(letters(text))]
+    order = diagonal_indices(len(syms), width)
+    return "".join(syms[i] for i in order)
+
+
+def unz340(cipher, table, width):
+    """Undo z340: the diagonals first, then each symbol pair back to its letter."""
+    back = {sym: c for c, syms in table.items() for sym in syms}
+    n = len(cipher) // 2
+    order = diagonal_indices(n, width)
+    s = [""] * n
+    for j, i in enumerate(order):
+        s[i] = cipher[2 * j : 2 * j + 2]
+    return "".join(back[sym] for sym in s)
+
+
 def playfair_square(word):
     """25 letters, row by row. I and J share a cell."""
     return keyed_alphabet(fold(word).replace("J", "I")).replace("J", "")
