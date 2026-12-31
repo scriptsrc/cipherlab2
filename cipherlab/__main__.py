@@ -77,7 +77,10 @@ def main():
     c.add_argument("--worker", nargs="?", const="", metavar="HOST:PORT",
                    help="work for a coordinator until stopped: the one at HOST:PORT, or one found on the network")
     c.add_argument("--submit", metavar="SEARCH",
-                   help="queue a search on the coordinator: columnar-every-order (with --narrowest and --widest) or quick")
+                   help="queue a search on the coordinator: columnar-every-order (with --narrowest and --widest), "
+                        "turning-grille (with --shortest and --longest) or quick")
+    c.add_argument("--shortest", type=int, help="with --submit turning-grille, the shortest key to try (default 1)")
+    c.add_argument("--longest", type=int, help="with --submit turning-grille, the longest key to try (default 10, at most 16)")
     c.add_argument("--text", help="with --submit, a ciphertext with a planted answer to search instead of K4 (needs --cribs)")
     c.add_argument("--cribs", help="with --text, its known plaintext, like \"22:EASTNORTHEAST 64:BERLINCLOCK\"")
     c.add_argument("--jobs", action="store_true", help="list the coordinator's jobs, then exit")
@@ -200,7 +203,8 @@ def run_cluster(a, cluster):
         print(time.strftime("%H:%M:%S ") + message, flush=True)  # flushed, so a log file shows it at once
 
     def params():
-        return {k: v for k, v in (("narrowest", a.narrowest), ("widest", a.widest), ("text", a.text), ("cribs", a.cribs))
+        return {k: v for k, v in (("narrowest", a.narrowest), ("widest", a.widest), ("shortest", a.shortest),
+                                  ("longest", a.longest), ("text", a.text), ("cribs", a.cribs))
                 if v is not None}
 
     if a.coordinate:
