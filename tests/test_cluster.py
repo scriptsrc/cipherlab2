@@ -1,0 +1,164 @@
+"""The cluster: a job split among workers gives the same answer as one computer, and strangers are refused."""
+import json
+import socket
+import time
+import tomllib
+import urllib.error
+import urllib.request
+
+import pytest
+
+from cipherlab import ciphers as C, cluster as CL, hunt as H, tracker as T
+from tests.test_hunt import CRIBS, P, enc
+
+TOKEN = "t" * 64
+CT = C.columnar(enc(P, "BERLIN"), "ZEBRAS")  # 6 columns, then a key: planted for the every-order search
+PLANT = {"text": CT, "cribs": " ".join(f"{c.start}:{c.word}" for c in CRIBS)}
+
+
+@pytest.fixture
+def coord(tmp_path):
+    co = CL.Coordinator(tmp_path / "cluster", TOKEN, port=0, announce=False, log=lambda m: None).start()
+    co.address = f"127.0.0.1:{co.port}"
+    yield co
+    co.close()
+
+
+def wait_for(cond, seconds=60):
+    end = time.time() + seconds
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def lines(path):
+    return [x for x in path.read_text(encoding="utf-8").split("\n") if x]
+
+
+def test_two_workers_find_the_planted_answer_and_match_one_computer(coord, tmp_path):
+    got = CL.request(coord.address, TOKEN, "POST", "/jobs",
+                     {"search": "columnar-every-order", "params": {"narrowest": 5, "widest": 6, **PLANT}})
+    workers = [CL.Worker(TOKEN, coord.address, threads=2, log=lambda m: None).start() for _ in range(2)]
+    try:
+        assert wait_for(lambda: CL.request(coord.address, TOKEN, "GET", "/jobs")["jobs"][0]["status"] == "done")
+    finally:
+        for w in workers:
+            w.stop.set()
+    job = coord.folder / got["folder"]
+    alone = H.Hunt(CT, CRIBS, tmp_path / "alone", workers=2, widest_exhaustive=6, narrowest_exhaustive=5, log=lambda m: None)
+    alone.exhaustive()
+
+    assert sorted(lines(job / "parts-done.txt")) == sorted(lines(tmp_path / "alone" / "parts-done.txt"))
+    shared = {json.loads(x)["text"] for x in lines(job / "findings.jsonl")}
+    assert P in shared and shared == {f.text for f in alone.full}
+    run = json.loads(lines(coord.folder / "runs.jsonl")[0])
+    assert run["planted"] and run["full_matches"] == len(alone.full) and run["best_hits"] == 24 and run["parts"] == 44
+    status = json.loads((job / "status.json").read_text())
+    assert status["finished"] and not status["running"]
+
+
+def test_a_lost_part_is_redone_once(coord, monkeypatch):
+    monkeypatch.setattr(CL, "LEASE", 0.2)
+    job = coord.submit("columnar-every-order", {"narrowest": 4, "widest": 4, **PLANT})
+    o = coord.open[job.id]
+    _, part = coord.lease("ghost")
+    time.sleep(0.3)
+    assert coord.lease("real") == (job, part)  # the ghost went quiet, so its part goes to the next worker
+    result = o["search"].run(o["hunt"], part, None)
+    assert coord.result("real", job.id, part, result, 1.0)
+    assert not coord.result("ghost", job.id, part, result, 1.0)  # a late duplicate is ignored
+    assert lines(coord.folder / job.folder / "parts-done.txt") == [part]
+
+
+def test_restart_carries_on_from_the_results_on_disk(tmp_path):
+    folder = tmp_path / "cluster"
+    co = CL.Coordinator(folder, TOKEN, port=0, announce=False, log=lambda m: None)
+    job = co.submit("columnar-every-order", {"narrowest": 4, "widest": 4, **PLANT})
+    o = co.open[job.id]
+    for _ in range(3):
+        _, part = co.lease("w")
+        co.result("w", job.id, part, o["search"].run(o["hunt"], part, None), 1.0)
+    co.server.server_close()
+
+    again = CL.Coordinator(folder, TOKEN, port=0, announce=False, log=lambda m: None).start()
+    try:
+        assert again.jobs_list()[0]["done"] == 3
+        w = CL.Worker(TOKEN, f"127.0.0.1:{again.port}", threads=2, log=lambda m: None).start()
+        assert wait_for(lambda: again.jobs[job.id].status == "done")
+        w.stop.set()
+        done = lines(folder / job.folder / "parts-done.txt")
+        assert len(done) == len(set(done)) == 16  # 4 first columns, 2 alphabets, 2 directions, none twice
+        assert len(lines(folder / "runs.jsonl")) == 1
+    finally:
+        again.close()
+
+
+def test_strangers_and_replays_are_refused(coord):
+    with pytest.raises(CL.ClusterError, match="not signed"):
+        CL.request(coord.address, "u" * 64, "GET", "/jobs")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(f"http://{coord.address}/jobs")
+    assert e.value.code == 401
+
+    ts, nonce = f"{time.time():.3f}", "n1"
+    headers = {"X-Cipherlab-Time": ts, "X-Cipherlab-Nonce": nonce,
+               "X-Cipherlab-Signature": CL.sign(TOKEN, "GET", "/jobs", ts, nonce, CL.digest(b""))}
+    urllib.request.urlopen(urllib.request.Request(f"http://{coord.address}/jobs", headers=headers))
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(urllib.request.Request(f"http://{coord.address}/jobs", headers=headers))
+    assert e.value.code == 401 and b"replayed" in e.value.read()
+
+
+def test_only_registered_searches_with_sound_parameters_are_queued(coord):
+    for search, params, said in (("rm -rf", {}, "no search called"),
+                                 ("columnar-every-order", {"widest": 30}, "widest"),
+                                 ("columnar-every-order", {"command": "x"}, "unexpected"),
+                                 ("quick", {"text": CT}, "both text and cribs")):
+        with pytest.raises(CL.ClusterError, match=said):
+            CL.request(coord.address, TOKEN, "POST", "/jobs", {"search": search, "params": params})
+    assert coord.jobs == {}
+
+
+def test_a_worker_on_other_code_stops(coord):
+    coord.submit("quick")
+    said = []
+    w = CL.Worker(TOKEN, coord.address, threads=1, log=said.append)
+    w.info["version"] = "something else"
+    w.start()
+    assert wait_for(lambda: w.stop.is_set(), 10)
+    assert any("update both" in m for m in said)
+    assert coord.jobs_list()[0]["status"] == "queued"
+
+
+def test_workers_find_the_coordinator_by_its_announcement(tmp_path):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    co = CL.Coordinator(tmp_path, TOKEN, port=0, log=lambda m: None, announce_to=[("127.0.0.1", port)]).start()
+    try:
+        assert CL.listen("u" * 64, 2, port) is None  # announcements signed with another token are ignored
+        assert CL.listen(TOKEN, 5, port) == f"127.0.0.1:{co.port}"
+    finally:
+        co.close()
+
+
+def test_tracker_lists_unreviewed_runs_and_drafts_a_valid_entry(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    base = {"search": "columnar-every-order", "params": {"narrowest": 14, "widest": 14}, "finished": time.time(),
+            "hours": 30.5, "parts": 56, "machines": {"mac": 30, "pc": 26}, "known": 24, "best_hits": 23,
+            "full_matches": 0, "unlikely_to_be_luck": 0, "strongest": []}
+    runs.write_text("\n".join(json.dumps(base | extra) for extra in (
+        {"run": "job-1-columnar-every-order"}, {"run": "job-2-columnar-every-order", "planted": True},
+        {"run": "job-3-columnar-every-order"})) + "\n")
+    data = T.load()
+    data["tried"] = data["tried"] + [{"runs": ["job-3-columnar-every-order"]}]
+    assert [r["run"] for r in T.awaiting(data, T.load_runs(runs))] == ["job-1-columnar-every-order"]
+    assert "job-1-columnar-every-order" in T.report(runs=T.load_runs(runs))
+
+    entry = tomllib.loads(T.draft("job-1-columnar-every-order", runs))
+    assert not T.problems(entry)
+    t = entry["tried"][0]
+    assert t["verdict"] == "ruled out" and t["runs"] == ["job-1-columnar-every-order"] and "14 columns" in t["model"]
+    assert "planted test" in T.draft("job-2-columnar-every-order", runs)

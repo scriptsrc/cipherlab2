@@ -89,6 +89,11 @@ The record is `cipherlab/data/k4-tracker.toml`. Each search has its scope, resul
 by luck) or **not recorded**. Ideas are ranked by promise × clarity ÷ effort, which are judgement calls. After a run,
 add or update its entry; the notes at the top of the file explain the fields, and mistakes are reported when it loads.
 
+Runs on the cluster (see below) are logged on the coordinator in `cluster/runs.jsonl`, outside git, so no commit is
+needed when a job finishes. `--tracker` lists finished runs that no entry names yet as **awaiting review**;
+`--draft RUN` prints an entry to check and paste in, with `runs = ["RUN"]` linking the two. Use `--runs FILE` if the
+coordinator's folder is elsewhere. Planted tests aren't listed: they check a search, not K4.
+
 ### Quagmire and Hill ciphers
 
     .venv/bin/python -m cipherlab --quagmire --hill
@@ -229,6 +234,40 @@ To follow a hunt, open the app's **Hunt** tab (tab 5). It finds output folders i
 every 2 seconds: whether the run is still going, any full match luck can't explain, each width of the every-order
 search with progress inside the parts still running, a rough time left, and the best result in each space.
 
+### Sharing a search among computers
+
+On one computer, the coordinator keeps a queue of jobs and writes their output. On every other Mac or Windows PC
+on the same network, a worker takes parts of the jobs and sends back the results:
+
+    .venv/bin/python -m cipherlab --coordinate                    # one computer; works on parts too unless --workers 0
+    .venv/bin/python -m cipherlab --worker                        # each other computer, until Ctrl-C
+
+    .venv/bin/python -m cipherlab --submit columnar-every-order --narrowest 14 --widest 14
+    .venv/bin/python -m cipherlab --submit quick                  # the hunt's quick searches, one part each
+    .venv/bin/python -m cipherlab --jobs                          # or watch them in the Hunt tab
+    .venv/bin/python -m cipherlab --cancel 3
+
+Workers find the coordinator by its broadcast on UDP port 8018 and talk to it on TCP port 8019. If the network blocks
+broadcasts, give the address: `--worker 192.168.1.20:8019`, and `--coordinator 192.168.1.20:8019` for `--submit`,
+`--jobs` and `--cancel` from another computer. The first time each computer runs it, macOS or Windows asks whether to
+let Python accept connections: allow it on private networks only.
+
+Each job gets a folder in `cluster/` with the same files as a hunt, so the Hunt tab shows it, with the computers
+working on it. A part whose worker stops reporting for 2 minutes is given to another, so a computer can be switched
+off at any time. Stop the coordinator and start it again with the same `--out` to carry on: finished parts are kept.
+Every finished job is added to `cluster/runs.jsonl` for the tracker. Jobs can also be submitted by a script, such as
+the AI harness, with a signed `POST /jobs` (see `cluster.request`).
+
+To check that a search finds an answer before trusting its K4 result, give it a ciphertext with a planted answer:
+`--submit columnar-every-order --narrowest 6 --widest 6 --text CIPHERTEXT --cribs "22:EASTNORTHEAST 64:BERLINCLOCK"`.
+
+**Setting it up safely.** The coordinator makes a random token in `~/.cipherlab/cluster-token` when it first starts.
+Copy that file to the same place on each worker (`%USERPROFILE%\.cipherlab\cluster-token` on Windows), by USB or
+another private route, and keep it private. Every request and reply is signed with it, and requests without it are
+refused. Workers only run parts of the searches built into cipherlab, never commands sent over the network. All the
+computers need the same commit of cipherlab (`git pull` on each); a worker on other code says so and stops. Their
+clocks must agree within 10 minutes. It is made for a home or office network: don't forward its ports to the internet.
+
 Hill, double transposition and Enigma are not covered. Ciphers that combine homophones with transposition are not searched by the
 hunt either; the Zodiac's 340 (a homophonic substitution plus a diagonal transposition, solved in 2020) is cracked by the app in
 Cipherlab's simplified form: symbol pairs instead of single symbols, read off in one plain diagonal reading (Practice 15).
@@ -249,6 +288,7 @@ Cipherlab's simplified form: symbol pairs instead of single symbols, read off in
 - `textkey.py` tests whether the key could be a piece of text
 - `movedkey.py` tries texts as running keys combined with a transposition
 - `huntview.py` reads a hunt's output folder for the Hunt tab
+- `cluster.py` shares searches among computers: the coordinator, workers, and the searches they can run
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
 - `app.py` is the Textual interface

@@ -1,17 +1,22 @@
 import argparse
 import shlex
 import sys
+import time
 from pathlib import Path
 
 
 def main():
     p = argparse.ArgumentParser(prog="cipherlab", description="Analyse and crack classical ciphers.")
     p.add_argument("--web", action="store_true", help="serve the app to a browser instead of this terminal")
-    p.add_argument("--port", type=int, default=8017, help="port for --web (default 8017)")
+    p.add_argument("--port", type=int, help="port for --web (default 8017) or --coordinate (default 8019)")
     p.add_argument("--sample", default="caesar", help="sample to open first")
     p.add_argument("--k4", action="store_true", help="print the Kryptos K4 clues and what they prove, then exit")
     p.add_argument("--tracker", nargs="?", const="", metavar="WORD",
-                   help="print what has been tried on K4 and what to try next, then exit. WORD shows only entries that mention it")
+                   help="print what has been tried on K4 and what to try next, then exit. WORD shows only entries that mention it. "
+                        "Also lists cluster runs awaiting review (see --runs)")
+    p.add_argument("--runs", default="cluster/runs.jsonl", metavar="FILE",
+                   help="with --tracker, the cluster's finished runs (default cluster/runs.jsonl)")
+    p.add_argument("--draft", metavar="RUN", help="print a [[tried]] entry for the tracker from a finished cluster run, then exit")
     p.add_argument("--world-clock", metavar="FILE",
                    help="test K4 against keys from the World Clock's cities, listed in FILE (see world-clock-cities.txt); "
                         "with --hunt, include them in the hunt")
@@ -50,8 +55,8 @@ def main():
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
-    h.add_argument("--widest", type=int, default=12, help="try every column order up to this many columns (default 12; 13 takes all night)")
-    h.add_argument("--narrowest", type=int, default=2, help="skip column counts below this in the every-order search (default 2)")
+    h.add_argument("--widest", type=int, help="try every column order up to this many columns (default 12; 13 takes all night)")
+    h.add_argument("--narrowest", type=int, help="skip column counts below this in the every-order search (default 2)")
     h.add_argument("--double", action="store_true",
                    help="after the quick searches, try pairs of keyword column orders (double columnar) "
                         "instead of every column order; resumes from double-done.txt")
@@ -64,20 +69,52 @@ def main():
                         "Without --hunt: autokey, and Quagmire with the Kryptos and theme words, then exit")
     h.add_argument("--texts", help="folder of .txt files to try as running keys, as well as the Kryptos texts")
     h.add_argument("--out", default="hunt-results", help="folder for summary.txt and findings.jsonl (default hunt-results)")
-    h.add_argument("--workers", type=int, help="threads to use (default: all cores but one)")
+    h.add_argument("--workers", type=int, help="threads to use (default: all cores but one; with --coordinate, 0 runs no parts here)")
+    c = p.add_argument_group("sharing searches among computers on the local network (see the README)")
+    c.add_argument("--coordinate", action="store_true",
+                   help="keep the job queue, hand parts to workers and write each job's output under --out (default cluster). "
+                        "Runs parts here too unless --workers 0")
+    c.add_argument("--worker", nargs="?", const="", metavar="HOST:PORT",
+                   help="work for a coordinator until stopped: the one at HOST:PORT, or one found on the network")
+    c.add_argument("--submit", metavar="SEARCH",
+                   help="queue a search on the coordinator: columnar-every-order (with --narrowest and --widest) or quick")
+    c.add_argument("--text", help="with --submit, a ciphertext with a planted answer to search instead of K4 (needs --cribs)")
+    c.add_argument("--cribs", help="with --text, its known plaintext, like \"22:EASTNORTHEAST 64:BERLINCLOCK\"")
+    c.add_argument("--jobs", action="store_true", help="list the coordinator's jobs, then exit")
+    c.add_argument("--cancel", type=int, metavar="JOB", help="cancel a job on the coordinator, then exit")
+    c.add_argument("--coordinator", metavar="HOST:PORT",
+                   help="with --submit, --jobs or --cancel: the coordinator to use (default: this computer's, or one found on the network)")
+    c.add_argument("--token", metavar="FILE", help="the cluster's shared token (default ~/.cipherlab/cluster-token)")
     a = p.parse_args()
+    if a.coordinate or a.worker is not None or a.submit or a.jobs or a.cancel is not None:
+        from . import cluster
+
+        try:
+            return run_cluster(a, cluster)
+        except cluster.ClusterError as e:
+            sys.exit(str(e))
+    if a.draft:
+        from . import tracker
+
+        try:
+            print(tracker.draft(a.draft, a.runs))
+        except (KeyError, OSError) as e:
+            sys.exit(f"No run {a.draft} in {a.runs}" if isinstance(e, KeyError) else str(e))
+        return
+    widest = 12 if a.widest is None else a.widest
+    narrowest = 2 if a.narrowest is None else a.narrowest
     if a.every_word and (a.hunt or a.mixed == a.grid_mixed):
         p.error("--every-word goes with either --mixed or --grid-mixed, and not with --hunt")
     if a.tracker is not None:
         from . import tracker
 
-        print(tracker.report(word=a.tracker))
+        print(tracker.report(word=a.tracker, runs=tracker.load_runs(a.runs)))
     elif a.hunt:
         from . import hunt, kryptos
 
         texts = {**kryptos.running_key_texts(), **hunt.load_texts(a.texts)}
-        hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, a.widest, texts,
-                  narrowest_exhaustive=a.narrowest, clock=a.world_clock, double=a.double,
+        hunt.Hunt(kryptos.K4, kryptos.CRIBS, a.out, a.hours, a.workers, widest, texts,
+                  narrowest_exhaustive=narrowest, clock=a.world_clock, double=a.double,
                   chaocipher=a.chaocipher, mixed=a.mixed).run()
     elif a.world_clock:
         from . import kryptos, worldclock
@@ -151,11 +188,55 @@ def main():
 
         root = str(Path(__file__).parent.parent)
         cmd = ["env", f"PYTHONPATH={root}", sys.executable, "-m", "cipherlab", "--sample", a.sample]
-        Server(shlex.join(cmd), host="localhost", port=a.port, title="Cipherlab").serve()
+        Server(shlex.join(cmd), host="localhost", port=a.port or 8017, title="Cipherlab").serve()
     else:
         from .app import CipherLab
 
         CipherLab(a.sample).run()
+
+
+def run_cluster(a, cluster):
+    def log(message):
+        print(time.strftime("%H:%M:%S ") + message, flush=True)  # flushed, so a log file shows it at once
+
+    def params():
+        return {k: v for k, v in (("narrowest", a.narrowest), ("widest", a.widest), ("text", a.text), ("cribs", a.cribs))
+                if v is not None}
+
+    if a.coordinate:
+        token = cluster.load_token(a.token, create=True)
+        out = a.out if a.out != "hunt-results" else "cluster"
+        co = cluster.Coordinator(out, token, port=a.port or cluster.PORT, log=log).start()
+        print(f"Workers need a copy of {cluster.token_path(a.token)}, and the same cipherlab commit.")
+        if a.submit:
+            co.submit(a.submit, params(), by="--coordinate --submit")
+        if a.workers != 0:
+            cluster.Worker(token, f"127.0.0.1:{co.port}", a.workers, log=log).start()
+        print(cluster.describe_jobs(co.jobs_list()))
+        print("Coordinating until stopped (Ctrl-C). Submit more with --submit; follow jobs in the app's Hunt tab or with --jobs.")
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            co.close()
+            print("Stopped. Start it again with the same --out to carry on: finished parts are kept.")
+        return
+    token = cluster.load_token(a.token)
+    if a.worker is not None:
+        cluster.Worker(token, a.worker or None, a.workers, log=log).run()
+        return
+    address = cluster.find(token, a.coordinator)
+    if a.submit:
+        got = cluster.request(address, token, "POST", "/jobs", {"search": a.submit, "params": params(), "by": "--submit"})
+        shown = " ".join(f"{k}={v}" for k, v in got["params"].items() if k not in ("text", "cribs"))
+        shown += " (planted test)" if "text" in got["params"] else ""
+        print(f"Queued job {got['job']} on {address}: {' '.join([a.submit, shown]).strip()}. "
+              f"Its output goes in {got['folder']} in the coordinator's folder.")
+    elif a.cancel is not None:
+        got = cluster.request(address, token, "POST", f"/jobs/{a.cancel}/cancel", {})
+        print(f"Job {got['job']}: {got['status']}.")
+    else:
+        print(cluster.describe_jobs(cluster.request(address, token, "GET", "/jobs")["jobs"]))
 
 
 if __name__ == "__main__":

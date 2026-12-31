@@ -75,10 +75,14 @@ class Setup:
 
     @property
     def aname(self):
-        return f"{self.alphabet} alphabet" if self.alphabet else "ordinary alphabet"
+        return alphabet_name(self.alphabet)
 
     def letters(self, idx):
         return L.to_text(self.alpha[np.asarray(idx) % 26])
+
+
+def alphabet_name(alphabet):
+    return f"{alphabet} alphabet" if alphabet else "ordinary alphabet"
 
 
 def setups(text, cribs):
@@ -423,6 +427,18 @@ def polish_columnar(st, w, order, o, f, m, inv, rounds=4):
     return order, cur
 
 
+def part_name(st, w, first, inv):
+    """How an every-order part is named in parts-done.txt and on the cluster's queue."""
+    return f"{w}|{first}|{st.aname}|{'inverse' if inv else 'standard'}"
+
+
+def columnar_part(st, w, first, inv=False, ticks=None):
+    """One part of the every-order search: (best hits, findings for its full matches)."""
+    best, rows = columnar_exhaustive(st, w, first, inv, ticks=ticks)
+    tried = float(math.factorial(w) * 12 * LONGEST)
+    return best, [columnar_finding(st, w, r, tried, inv) for r in rows]
+
+
 # ---- the long run -------------------------------------------------------------
 
 
@@ -437,8 +453,9 @@ class Hunt:
 
     def __init__(self, text, cribs, out_dir, hours=1.0, workers=None, widest_exhaustive=12, texts=None, log=print,
                  narrowest_exhaustive=2, clock=None, double=False, chaocipher=False, mixed=False):
+        """hours=None means no time limit (a cluster job runs until its parts are done)."""
         self.text, self.cribs, self.out = text, cribs, Path(out_dir)
-        self.deadline = time.time() + hours * 3600
+        self.deadline = None if hours is None else time.time() + hours * 3600
         self.workers = workers or max(1, (os.cpu_count() or 2) - 1)
         self.widest, self.texts, self.log = widest_exhaustive, texts or {}, log
         self.narrowest = narrowest_exhaustive
@@ -453,20 +470,23 @@ class Hunt:
         self.widths: dict[str, dict] = {}  # every-order search, by width and alphabet
         self.running: dict[int, dict] = {}  # every-order parts in progress, with live counters
         self.random: dict | None = None
+        self.machines: list | None = None  # computers working on a cluster job, set by the coordinator
         self.phase, self.finished = "quick searches", False
         self.out.mkdir(parents=True, exist_ok=True)
         self.began = time.time()
 
     def time_left(self):
-        return self.deadline - time.time()
+        return math.inf if self.deadline is None else self.deadline - time.time()
 
-    def record(self, f: Finding, key=None):
+    def record(self, f: Finding, key=None, save=True):
+        """save=False when replaying results already written to findings.jsonl."""
         key = key or f.space
         with self.lock:
             if f.full:
                 self.full.append(f)
-                with open(self.out / "findings.jsonl", "a", encoding="utf-8") as fh:
-                    fh.write(json.dumps({**asdict(f), "chance": f.chance, "at": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n")
+                if save:
+                    with open(self.out / "findings.jsonl", "a", encoding="utf-8") as fh:
+                        fh.write(json.dumps({**asdict(f), "chance": f.chance, "at": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n")
                 if f.chance < 0.01:
                     self.log("!!! " + f.line())
             old = self.best.get(key)
@@ -476,8 +496,9 @@ class Hunt:
 
     def write_summary(self):
         with self.lock:
+            left = "no time limit" if self.deadline is None else f"{max(0, self.time_left()) / 60:.0f} min left"
             lines = [f"Hunt against {len(X.letters_at(self.cribs))} known letters. Started {time.ctime(self.began)}, "
-                     f"{(time.time() - self.began) / 60:.0f} min so far, {max(0, self.time_left()) / 60:.0f} min left.", "",
+                     f"{(time.time() - self.began) / 60:.0f} min so far, {left}.", "",
                      "A FULL MATCH means some key of that model fits every known letter. It only means something if"
                      " 'expected by luck' is well below 1.", ""]
             strong = sorted((f for f in self.full if f.chance < 1), key=lambda f: f.chance)
@@ -500,7 +521,8 @@ class Hunt:
         for r in self.running.values():
             tried, best = (int(x) for x in r["ticks"])
             running.append({"name": r["name"], "width": r["width"], "began": r["began"],
-                            "fraction": min(1.0, tried / r["total"]), "best": best})
+                            "fraction": min(1.0, tried / r["total"]), "best": best,
+                            **({"machine": r["machine"]} if r.get("machine") else {})})
         status = {
             "version": 1, "pid": os.getpid(), "began": self.began, "deadline": self.deadline, "updated": now,
             "workers": self.workers, "known": known, "phase": self.phase, "finished": self.finished,
@@ -512,6 +534,7 @@ class Hunt:
             "running": sorted(running, key=lambda r: r["began"]),
             "random": self.random,
             "notes": {k: v for k, v in self.progress.items() if not k.startswith("columnar")},
+            **({"machines": self.machines} if self.machines is not None else {}),
         }
         tmp = self.out / "status.json.tmp"
         tmp.write_text(json.dumps(status, indent=1), encoding="utf-8")
@@ -521,32 +544,39 @@ class Hunt:
         while not stop.wait(self.HEARTBEAT):
             self.write_summary()
 
+    def quick_searches(self):
+        """The quick searches, in order, as (name, function returning findings)."""
+        return [("autokey", lambda: autokey(self.text, self.cribs)),
+                ("running key", lambda: running_key(self.text, self.cribs, self.texts)),
+                ("Berlin clock", lambda: berlin(self.text, self.cribs)),
+                ("turned grids, rail fences", lambda: named_transpositions(self.text, self.cribs)),
+                ("Berlin Wall and Moscow keywords", self._themes),
+                ("dictionary keys", lambda: dictionary_keys(self.text, self.cribs)),
+                ("Quagmire alphabets", lambda: self._module("quagmire")),
+                ("Hill matrices", lambda: self._module("hill")),
+                ("progressive, number and seed-grown keys", lambda: self._module("keystreams")),
+                ("keyword columnar", lambda: self._module("kwcolumnar")),
+                ("turned grids with Quagmire or autokey", self._grid_mixed),
+                *((("World Clock", self._world_clock),) if self.clock else ()),
+                ("crib checks", self._crib_checks)]
+
+    def fold_quick(self, name, res, seconds, save=True):
+        """Record one quick search's findings, wherever it ran."""
+        for f in res:
+            a = f.params.get("alphabet") or ""
+            self.record(f, f"{f.space} ({a if a == 'KRYPTOS' else 'keyword alphabet' if a else 'ordinary'})"
+                        if not f.full else None, save=save)
+        full = [f for f in res if f.full]
+        self.progress[name] = (f"done in {seconds:.0f} s, {len(full)} full matches, "
+                               f"{sum(f.chance < 1 for f in full)} unlikely to be luck")
+        self.log(f"{name}: done, best {max((f.hits for f in res), default=0)}/{len(X.letters_at(self.cribs))}")
+
     def quick(self):
-        for name, fn in (("autokey", lambda: autokey(self.text, self.cribs)),
-                         ("running key", lambda: running_key(self.text, self.cribs, self.texts)),
-                         ("Berlin clock", lambda: berlin(self.text, self.cribs)),
-                         ("turned grids, rail fences", lambda: named_transpositions(self.text, self.cribs)),
-                         ("Berlin Wall and Moscow keywords", self._themes),
-                         ("dictionary keys", lambda: dictionary_keys(self.text, self.cribs)),
-                         ("Quagmire alphabets", lambda: self._module("quagmire")),
-                         ("Hill matrices", lambda: self._module("hill")),
-                         ("progressive, number and seed-grown keys", lambda: self._module("keystreams")),
-                         ("keyword columnar", lambda: self._module("kwcolumnar")),
-                         ("turned grids with Quagmire or autokey", self._grid_mixed),
-                         *((("World Clock", self._world_clock),) if self.clock else ()),
-                         ("crib checks", self._crib_checks)):
+        for name, fn in self.quick_searches():
             t = time.time()
             self.progress[name] = "running"
             self.write_summary()
-            res = fn()
-            for f in res:
-                a = f.params.get("alphabet") or ""
-                self.record(f, f"{f.space} ({a if a == 'KRYPTOS' else 'keyword alphabet' if a else 'ordinary'})"
-                            if not f.full else None)
-            full = [f for f in res if f.full]
-            self.progress[name] = (f"done in {time.time() - t:.0f} s, {len(full)} full matches, "
-                                   f"{sum(f.chance < 1 for f in full)} unlikely to be luck")
-            self.log(f"{name}: done, best {max((f.hits for f in res), default=0)}/{len(X.letters_at(self.cribs))}")
+            self.fold_quick(name, fn(), time.time() - t)
         self.write_summary()
 
     def double_columnar(self):
@@ -690,28 +720,62 @@ class Hunt:
 
         return worldclock.search(self.text, self.cribs, worldclock.load(self.clock))
 
-    def exhaustive(self):
-        self.phase = "every column order"
+    def columnar_parts(self):
+        """Every part of the every-order search, narrowest first: (setup, width, first column, inverse)."""
         sts = setups(self.text, self.cribs)
-        jobs = [(st, w, first, inv) for w in range(self.narrowest, self.widest + 1) for first in range(w)
+        return [(st, w, first, inv) for w in range(self.narrowest, self.widest + 1) for first in range(w)
                 for st in sts for inv in (False, True)]
-        # Finished parts are listed in parts-done.txt, so a run that was interrupted can resume.
-        ledger = self.out / "parts-done.txt"
-        finished = set(ledger.read_text(encoding="utf-8").split("\n")) if ledger.exists() else set()
-        part_name = lambda st, w, first, inv: f"{w}|{first}|{st.aname}|{'inverse' if inv else 'standard'}"
-        before = len(jobs)
-        jobs = [j for j in jobs if part_name(*j) not in finished]
-        if before > len(jobs):
-            self.log(f"Skipping {before - len(jobs)} columnar parts finished by an earlier run (see {ledger}).")
+
+    def ledger(self):
+        """Names of the every-order parts finished so far, from parts-done.txt."""
+        path = self.out / "parts-done.txt"
+        return set(path.read_text(encoding="utf-8").split("\n")) - {""} if path.exists() else set()
+
+    def start_widths(self, finished):
+        """Progress counters for each width and alphabet, counting parts an earlier run finished."""
         for w in range(self.narrowest, self.widest + 1):
-            for st in sts:
-                self.widths[f"columnar {w} ({st.aname})"] = {
-                    "name": f"columnar {w} ({st.aname})", "width": w, "alphabet": st.aname,
-                    "done": sum(line.startswith(f"{w}|") and f"|{st.aname}|" in line for line in finished),
+            for aname in map(alphabet_name, ALPHABETS):
+                self.widths[f"columnar {w} ({aname})"] = {
+                    "name": f"columnar {w} ({aname})", "width": w, "alphabet": aname,
+                    "done": sum(line.startswith(f"{w}|") and f"|{aname}|" in line for line in finished),
                     "total": 2 * w, "best": None, "part_seconds": []}
         for key, wd in self.widths.items():  # parts an earlier run finished, so progress reads n of 2w
             if wd["done"]:
                 self.progress[key] = f"{wd['done']}/{wd['total']} parts, finished by an earlier run"
+
+    def fold_part(self, name, best, findings, seconds, save=True):
+        """Record one finished every-order part, wherever it ran. save=False replays a result already on disk."""
+        w, _, aname, _ = name.split("|")
+        w = int(w)
+        known = len(X.letters_at(self.cribs))
+        for f in findings:
+            self.record(f, save=save)
+        with self.lock:
+            if save:
+                with open(self.out / "parts-done.txt", "a", encoding="utf-8") as fh:
+                    fh.write(name + "\n")
+            key = f"columnar {w} ({aname})"
+            wd = self.widths[key]
+            wd["done"] += 1
+            wd["best"] = max(best, wd["best"] or 0)
+            wd["part_seconds"].append(round(seconds, 1))
+            self.progress[key] = f"{wd['done']}/{wd['total']} parts, best {wd['best']}/{known}, last part {seconds:.0f} s"
+            b = self.best.get(f"columnar exhaustive ({aname})")
+            if b is None or best > b.hits:
+                self.best[f"columnar exhaustive ({aname})"] = Finding(
+                    "transposition + key", f"every columnar order, best found with {w} columns", best, known)
+        self.write_summary()
+
+    def exhaustive(self):
+        self.phase = "every column order"
+        jobs = self.columnar_parts()
+        # Finished parts are listed in parts-done.txt, so a run that was interrupted can resume.
+        finished = self.ledger()
+        before = len(jobs)
+        jobs = [j for j in jobs if part_name(*j) not in finished]
+        if before > len(jobs):
+            self.log(f"Skipping {before - len(jobs)} columnar parts finished by an earlier run (see {self.out / 'parts-done.txt'}).")
+        self.start_widths(finished)
         ids = iter(range(1 << 62))
 
         def run(job):
@@ -719,32 +783,16 @@ class Hunt:
             if self.time_left() < 0:
                 return
             t = time.time()
-            key = f"columnar {w} ({st.aname})"
             me, ticks = next(ids), np.zeros(2, np.int64)
             with self.lock:
-                self.running[me] = {"name": key, "width": w, "began": t, "ticks": ticks,
+                self.running[me] = {"name": f"columnar {w} ({st.aname})", "width": w, "began": t, "ticks": ticks,
                                     "total": math.factorial(w - 1)}
             try:
-                best, rows = columnar_exhaustive(st, w, first, inv, ticks=ticks)
+                best, findings = columnar_part(st, w, first, inv, ticks)
             finally:
                 with self.lock:
                     del self.running[me]
-            tried = float(math.factorial(w) * 12 * LONGEST)
-            for r in rows:
-                self.record(columnar_finding(st, w, r, tried, inv))
-            with self.lock:
-                with open(ledger, "a", encoding="utf-8") as fh:
-                    fh.write(part_name(st, w, first, inv) + "\n")
-                wd = self.widths[key]
-                wd["done"] += 1
-                wd["best"] = max(best, wd["best"] or 0)
-                wd["part_seconds"].append(round(time.time() - t, 1))
-                self.progress[key] = f"{wd['done']}/{wd['total']} parts, best {wd['best']}/{len(st.cp)}, last part {time.time() - t:.0f} s"
-                b = self.best.get(f"columnar exhaustive ({st.aname})")
-                if b is None or best > b.hits:
-                    self.best[f"columnar exhaustive ({st.aname})"] = Finding(
-                        "transposition + key", f"every columnar order, best found with {w} columns", best, len(st.cp))
-            self.write_summary()
+            self.fold_part(part_name(*job), best, findings, time.time() - t)
 
         with ThreadPoolExecutor(self.workers) as pool:
             list(pool.map(run, jobs))
