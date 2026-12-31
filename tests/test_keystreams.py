@@ -1,4 +1,6 @@
 """Progressive, number and seed-grown keys: each finds a planted answer under K4's cribs."""
+import pytest
+
 from cipherlab import ciphers as C, cribs as X, keystreams as KS, kryptos as Y
 
 A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -38,6 +40,7 @@ def test_gromark_alphabet():
     assert KS.gromark_alphabet("DOG") == rows[0::3] + rows[2::3] + rows[1::3]
 
 
+@pytest.mark.slow
 def test_seed_grown_key_found():
     p = plain()
     k = C.keyed_alphabet("KRYPTOS")

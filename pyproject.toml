@@ -21,3 +21,4 @@ packages = ["cipherlab"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = ["slow: takes 5 seconds or more; skipped unless pytest is run with --slow"]

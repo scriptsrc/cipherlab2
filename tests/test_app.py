@@ -64,6 +64,7 @@ async def test_odd_input(text):
         await pilot.pause(1)
 
 
+@pytest.mark.slow
 async def test_zodiac_in_the_interface():
     app = CipherLab("z408")
     async with app.run_test(size=(130, 45)) as pilot:
@@ -75,6 +76,7 @@ async def test_zodiac_in_the_interface():
         assert app.query_one("#periods").display
 
 
+@pytest.mark.slow
 async def test_z340_cracks_in_the_interface():
     app = CipherLab("z340")
     async with app.run_test(size=(130, 45)) as pilot:
@@ -103,6 +105,7 @@ async def test_clear_empties_box_and_sample_can_be_picked_again():
         assert app.query_one("#alphabet").value == "KRYPTOS"
 
 
+@pytest.mark.slow
 async def test_k4_fills_in_clues_and_kryptos_tab():
     from textual.widgets import Input
     app = CipherLab("k4")
@@ -130,7 +133,7 @@ async def test_hunt_tab_follows_a_run_folder(tmp_path):
         assert app.query_one("#huntdir").value == str(tmp_path / "hunt-a")
 
 
-@pytest.mark.parametrize("sample,start", [("nihilist", "ITWASTHEBESTOFTIMES"), ("adfgvx", "CALLMEISHMAEL"), ("bifid", "ALICEWAS")])
+@pytest.mark.parametrize("sample,start", [("nihilist", "ITWASTHEBESTOFTIMES"), ("adfgvx", "CALLMEISHMAEL"), pytest.param("bifid", "ALICEWAS", marks=pytest.mark.slow)])
 async def test_square_ciphers_in_the_interface(sample, start):
     app = CipherLab(sample)
     async with app.run_test(size=(130, 45)) as pilot:

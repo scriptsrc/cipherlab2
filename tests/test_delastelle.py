@@ -42,8 +42,8 @@ def test_round_trips(period):
     ("bifid", lambda t: C.bifid(t, SCRAMBLED, 7), 150),
     ("foursquare", lambda t: C.four_square(t, SCRAMBLED, ZEBRAS), 300),
     ("twosquare", lambda t: C.two_square(t, SCRAMBLED, ZEBRAS), 300),
-    ("twosquare", lambda t: C.two_square(t, SCRAMBLED, ZEBRAS, horizontal=True), 300),
-    ("trifid", lambda t: C.trifid(t, C.trifid_cube("QUICKBROWN"), 5), 300),
+    pytest.param("twosquare", lambda t: C.two_square(t, SCRAMBLED, ZEBRAS, horizontal=True), 300, marks=pytest.mark.slow),
+    pytest.param("trifid", lambda t: C.trifid(t, C.trifid_cube("QUICKBROWN"), 5), 300, marks=pytest.mark.slow),
 ])
 def test_cracked_without_the_key(solver, make, n):
     t = FULL[100 : 100 + n]
@@ -53,6 +53,7 @@ def test_cracked_without_the_key(solver, make, n):
     assert res[0].text[:60] == t.replace("J", "I")[:60] if solver != "trifid" else res[0].text[:60] == t[:60]
 
 
+@pytest.mark.slow
 def test_keyword_hints():
     t = FULL[:120]
     _, res = crack(C.bifid(t, C.playfair_square("KRYPTOS"), 6), "bifid", alphabet="kryptos")
@@ -62,8 +63,8 @@ def test_keyword_hints():
     assert res[0].text.startswith("TOSHERLOCKHOLMES") and res[0].verdict == "Solved"
 
 
-@pytest.mark.parametrize("solver", ["bifid", "foursquare", "twosquare", "trifid"])
-@pytest.mark.parametrize("n", [100, 200])
+@pytest.mark.parametrize("solver", ["bifid", "foursquare", "twosquare", pytest.param("trifid", marks=pytest.mark.slow)])
+@pytest.mark.parametrize("n", [100, pytest.param(200, marks=pytest.mark.slow)])
 def test_shuffled_not_solved(solver, n):
     a = np.random.default_rng(n).permutation(L.letters(FULL.replace("J", "I")))[:n]
     assert all(c.verdict != "Solved" for c in crack(L.to_text(a), solver)[1])
@@ -71,11 +72,13 @@ def test_shuffled_not_solved(solver, n):
 
 @pytest.mark.parametrize("solver", ["bifid", "foursquare"])
 @pytest.mark.parametrize("lang", ["fr", "de"])
+@pytest.mark.slow
 def test_shuffled_not_solved_in_other_languages(solver, lang):
     a = np.random.default_rng(7).permutation(L.letters(FULL.replace("J", "I")))[:200]
     assert all(c.verdict != "Solved" for c in crack(L.to_text(a), solver, lang)[1])
 
 
+@pytest.mark.slow
 def test_random_letters_not_solved():
     t = L.to_text(np.random.default_rng(3).integers(0, 26, 240))
     for solver in delastelle.SOLVERS:

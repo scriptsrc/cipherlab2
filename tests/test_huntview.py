@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import time
+import pytest
 
 from cipherlab import hunt as H, huntview as V, kryptos
 
@@ -79,6 +80,7 @@ def test_stopped_and_finished_runs_say_how_to_resume():
     assert V.state(done) == "finished" and "24 every-order parts not done" in V.render(done, "x").plain
 
 
+@pytest.mark.slow
 def test_a_real_hunt_writes_status_the_view_can_read(tmp_path):
     h = H.Hunt(kryptos.K4, kryptos.CRIBS, tmp_path / "run", hours=1, workers=2, widest_exhaustive=5,
                narrowest_exhaustive=5, log=lambda m: None)

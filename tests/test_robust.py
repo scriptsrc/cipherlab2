@@ -1,5 +1,6 @@
 """Crib checks must still find a planted answer when one crib letter is wrong or a crib is a place off."""
 import dataclasses
+import pytest
 
 from cipherlab import cribs as X, hunt as H, robust as R
 from tests.test_hunt import CRIBS, KA, P, enc
@@ -40,6 +41,7 @@ def test_a_crib_a_place_off_is_found_by_shifting():
     assert strong(res, "each crib alone")
 
 
+@pytest.mark.slow
 def test_dictionary_keys_find_a_rare_word():
     ct = enc(P, "ANALEMMA", KA)
     hits = [f for f in H.dictionary_keys(ct, CRIBS) if f.full and f.text == P]
