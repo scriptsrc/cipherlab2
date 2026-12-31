@@ -111,6 +111,16 @@ def test_strangers_and_replays_are_refused(coord):
     assert e.value.code == 401 and b"replayed" in e.value.read()
 
 
+def test_many_workers_can_call_at_once(coord):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def hello(_):
+        return CL.request(coord.address, TOKEN, "GET", "/hello")["version"]
+
+    with ThreadPoolExecutor(64) as pool:
+        assert set(pool.map(hello, range(256))) == {CL.version()}
+
+
 def test_only_registered_searches_with_sound_parameters_are_queued(coord):
     for search, params, said in (("rm -rf", {}, "no search called"),
                                  ("columnar-every-order", {"widest": 30}, "widest"),

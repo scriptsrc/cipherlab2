@@ -288,6 +288,13 @@ def _setups(hunt):
 # ---- the coordinator ----------------------------------------------------------------
 
 
+class Server(ThreadingHTTPServer):
+    """The coordinator's HTTP server. Python's default backlog of 5 waiting connections is too few: every worker
+    thread can call at once, and a computer with 16 threads would see its connections refused."""
+    request_queue_size = 256
+    daemon_threads = True
+
+
 @dataclass
 class Job:
     id: int
@@ -323,8 +330,7 @@ class Coordinator:
         self.seen = collections.OrderedDict()  # request signatures already used, against replays
         self.stop = threading.Event()
         self._load()
-        self.server = ThreadingHTTPServer((host, port), self._handler())
-        self.server.daemon_threads = True
+        self.server = Server((host, port), self._handler())
         self.port = self.server.server_address[1]
         self.announce_to = list(announce_to) if announce else []
 
@@ -835,10 +841,17 @@ class Worker:
         self.log(f"Gave up sending job {got['job']} part {got['part']}; the coordinator will have it redone.")
 
     def _lost(self):
-        if self.fixed is None and self.address is not None:
-            self.log(f"Lost the coordinator at {self.address}.")
-            self.address = None
-        self.stop.wait(5)
+        """A request failed. A busy coordinator can refuse one connection, so look for another only if it's gone."""
+        address = self.address
+        self.stop.wait(1 + secrets.randbelow(4000) / 1000)  # spread the threads' retries out
+        if self.fixed is not None or address is None or self.address != address:
+            return
+        try:
+            request(address, self.token, "GET", "/hello", timeout=10)
+        except (ClusterError, OSError):
+            if self.address == address:
+                self.log(f"Lost the coordinator at {address}.")
+                self.address = None
 
     def _heartbeat(self):
         while not self.stop.wait(HEARTBEAT):
