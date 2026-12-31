@@ -28,6 +28,7 @@ import socket
 import tempfile
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -43,6 +44,7 @@ DISCOVERY_PORT = 8018  # UDP port its announcements go to
 ANNOUNCE_EVERY = 1.0  # seconds between announcements
 LEASE = 120  # seconds a part stays leased without a heartbeat
 HEARTBEAT = 10  # seconds between a worker's progress reports
+TRIES = 3  # times a part may crash before the coordinator gives up on it
 WINDOW = 600  # seconds a signed request stays valid; the computers' clocks must agree this closely
 TOKEN_FILE = Path.home() / ".cipherlab" / "cluster-token"
 
@@ -301,7 +303,7 @@ class Job:
     search: str
     params: dict
     submitted: float
-    status: str = "queued"  # queued, running, done, cancelled
+    status: str = "queued"  # queued, running, done, failed (finished, but some parts kept crashing), cancelled
     started: float | None = None
     finished: float | None = None
     by: str = ""  # who submitted it, as they said
@@ -324,7 +326,7 @@ class Coordinator:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.jobs: dict[int, Job] = {}
-        self.open: dict[int, dict] = {}  # unfinished jobs: search, hunt, todo, done
+        self.open: dict[int, dict] = {}  # unfinished jobs: search, hunt, todo, done, crashes, failed
         self.leases: dict[tuple, dict] = {}  # (job, part) -> machine, expires, running id
         self.machines: dict[str, dict] = {}
         self.seen = collections.OrderedDict()  # request signatures already used, against replays
@@ -367,7 +369,8 @@ class Coordinator:
                 if r["part"] in todo and r["part"] not in done:
                     search.fold(hunt, r["part"], r["result"], r["seconds"], save=False)
                     done.add(r["part"])
-        self.open[job.id] = {"search": search, "hunt": hunt, "todo": todo, "done": done, "folding": 0}
+        self.open[job.id] = {"search": search, "hunt": hunt, "todo": todo, "done": done, "folding": 0,
+                             "crashes": collections.Counter(), "failed": {}}  # part -> its last error, once given up on
         hunt.write_summary()
         if replay and done:
             self.log(f"Job {job.id}: {len(done)} of {len(todo)} parts already done.")
@@ -389,7 +392,7 @@ class Coordinator:
             job = self.jobs.get(job_id)
             if job is None:
                 raise ClusterError(f"no job {job_id}")
-            if job.status in ("done", "cancelled"):
+            if job.status in ("done", "failed", "cancelled"):
                 return job
             job.status, job.finished = "cancelled", time.time()
             o = self.open.pop(job_id)
@@ -409,8 +412,8 @@ class Coordinator:
             self._expire()
             for job_id in sorted(self.open):
                 o = self.open[job_id]
-                for part in o["todo"]:
-                    if part in o["done"] or (job_id, part) in self.leases:
+                for part in sorted(o["todo"], key=lambda p: o["crashes"][p]):  # parts that crashed go last
+                    if part in o["done"] or part in o["failed"] or (job_id, part) in self.leases:
                         continue
                     job = self.jobs[job_id]
                     if job.status == "queued":
@@ -443,7 +446,7 @@ class Coordinator:
         """Fold one part's result into its job. A part already done (a lease that expired and was redone) is ignored."""
         with self.lock:
             o = self.open.get(job_id)
-            if o is None or part not in o["todo"] or part in o["done"]:
+            if o is None or part not in o["todo"] or part in o["done"] or part in o["failed"]:
                 return False
             lease = self.leases.pop((job_id, part), None)
             if lease:
@@ -457,27 +460,55 @@ class Coordinator:
             o["search"].fold(o["hunt"], part, result, seconds)
             with open(self.folder / self.jobs[job_id].folder / "results.jsonl", "a", encoding="utf-8") as fh:
                 fh.write(to_json({"part": part, "result": result, "seconds": seconds, "machine": machine}).decode() + "\n")
-        except Exception:
+        except Exception as e:
             with self.lock:
                 o["done"].discard(part)  # a result that can't be recorded is redone, not lost
+                self._crashed(job_id, o, part, machine, f"recording its result: {e!r}")
             raise
         finally:
             with self.lock:
                 o["folding"] -= 1
-                # The job ends when the last fold ends, not the last part to arrive: another may still be folding.
-                if len(o["done"]) == len(o["todo"]) and not o["folding"] and job_id in self.open:
-                    self._finish(job_id)
+                self._finish_if_over(job_id)
         return True
+
+    def failure(self, machine, job_id, part, error):
+        """A worker's search crashed on a part. It goes back on the queue, until it has crashed TRIES times."""
+        with self.lock:
+            o, lease = self.open.get(job_id), self.leases.get((job_id, part))
+            if o is None or lease is None or lease["machine"] != machine:
+                return False  # the lease ran out, so another worker has the part or has finished it
+            del self.leases[(job_id, part)]
+            with o["hunt"].lock:
+                o["hunt"].running.pop(lease["rid"], None)
+            self._crashed(job_id, o, part, machine, error)
+            self._finish_if_over(job_id)
+        return True
+
+    def _crashed(self, job_id, o, part, machine, error):
+        o["crashes"][part] += 1
+        n = o["crashes"][part]
+        if n >= TRIES:
+            o["failed"][part] = error
+            with o["hunt"].lock:
+                o["hunt"].progress[f"FAILED {part}"] = f"not searched: crashed {n} times, last on {machine}: {error}"
+        self.log(f"Job {job_id}: part {part} crashed on {machine} ({n} of {TRIES}): {error}. "
+                 + ("Giving up on it." if n >= TRIES else "It goes back on the queue."))
+
+    def _finish_if_over(self, job_id):
+        """The job ends when the last fold ends, not the last part to arrive: another may still be folding."""
+        o = self.open.get(job_id)
+        if o and len(o["done"]) + len(o["failed"]) == len(o["todo"]) and not o["folding"]:
+            self._finish(job_id)
 
     def _finish(self, job_id):
         job, o = self.jobs[job_id], self.open.pop(job_id)
-        job.status, job.finished = "done", time.time()
+        job.status, job.finished = "failed" if o["failed"] else "done", time.time()
         h = o["hunt"]
         h.phase, h.finished = "finished", True
         h.write_summary()
         machines = collections.Counter()
         results = self.folder / job.folder / "results.jsonl"
-        for line in results.read_text(encoding="utf-8").splitlines():
+        for line in results.read_text(encoding="utf-8").splitlines() if results.exists() else ():
             try:
                 machines[json.loads(line).get("machine", "?").split(":")[0]] += 1
             except ValueError:
@@ -488,7 +519,7 @@ class Coordinator:
                "planted": o["search"].planted,
                "submitted": job.submitted, "started": job.started, "finished": job.finished,
                "hours": round((job.finished - (job.started or job.finished)) / 3600, 2),
-               "parts": len(o["todo"]), "machines": dict(machines), "code": version(),
+               "parts": len(o["todo"]), "failed": o["failed"], "machines": dict(machines), "code": version(),
                "known": len(X.letters_at(o["search"].cribs)), "best": best,
                "best_hits": max((f.hits for f in h.best.values()), default=0),
                "full_matches": len(full), "unlikely_to_be_luck": sum(f.chance < 1 for f in full),
@@ -497,7 +528,8 @@ class Coordinator:
         with open(self.folder / "runs.jsonl", "a", encoding="utf-8") as fh:
             fh.write(json.dumps(run) + "\n")
         self._save()
-        self.log(f"Job {job_id} done: {run['full_matches']} full matches, {run['unlikely_to_be_luck']} unlikely to be luck. "
+        lost = f", {len(o['failed'])} of {len(o['todo'])} parts not searched because they kept crashing" if o["failed"] else ""
+        self.log(f"Job {job_id} {job.status}{lost}: {run['full_matches']} full matches, {run['unlikely_to_be_luck']} unlikely to be luck. "
                  f"See {self.folder / job.folder / 'summary.txt'}.")
 
     def _expire(self):
@@ -546,7 +578,7 @@ class Coordinator:
                 d = asdict(j) | {"folder": j.folder}
                 if j.id in self.open:
                     o = self.open[j.id]
-                    d |= {"parts": len(o["todo"]), "done": len(o["done"]),
+                    d |= {"parts": len(o["todo"]), "done": len(o["done"]), "failed": len(o["failed"]),
                           "running": sum(1 for k in self.leases if k[0] == j.id)}
                 out.append(d)
             return out
@@ -648,6 +680,9 @@ class Coordinator:
             m = self._seen_machine(data)
             used = self.result(m, int(data["job"]), data["part"], data["result"], float(data.get("seconds", 0)))
             return 200, {"used": used}
+        if (method, path) == ("POST", "/failure"):
+            m = self._seen_machine(data)
+            return 200, {"used": self.failure(m, int(data["job"]), data["part"], str(data.get("error", "?"))[:500])}
         return 404, {"error": f"no such request: {method} {path}"}
 
     # -- running --
@@ -813,24 +848,30 @@ class Worker:
             if "part" not in got:
                 self.stop.wait(got.get("wait", 5))
                 continue
-            search = make_search(got["search"], got["params"])
             key, ticks = (got["job"], got["part"]), np.zeros(2, np.int64)
             with self.lock:
                 self.active[key] = ticks
             t = time.time()
             try:
+                search = make_search(got["search"], got["params"])
                 result = search.run(self._hunt(search), got["part"], ticks)
+                to_json(result)  # a result that can't be sent is a crash too
+                path, data = "/result", {"result": result, "seconds": time.time() - t}
+            except Exception as e:  # noqa: BLE001 - one bad part must not stop this thread, or in time the whole worker
+                self.log(f"Job {got['job']} part {got['part']} crashed: {e!r}\n{traceback.format_exc().rstrip()}")
+                path, data = "/failure", {"error": repr(e)}
             finally:
                 with self.lock:
                     self.active.pop(key, None)
-            self._send(got, result, time.time() - t)
+            self._send(got, path, data)
 
-    def _send(self, got, result, seconds):
-        """Send a result, retrying for a few minutes: an expired lease is redone elsewhere, so a late result is still fine."""
+    def _send(self, got, path, data):
+        """Send a result or a crash report, retrying for a few minutes: an expired lease is redone elsewhere, so a late
+        result is still fine."""
         for attempt in range(30):
             try:
-                self._ask("POST", "/result", {"job": got["job"], "part": got["part"], "result": result, "seconds": seconds})
-                self.done += 1
+                self._ask("POST", path, {"job": got["job"], "part": got["part"], **data})
+                self.done += path == "/result"
                 return
             except OSError:
                 if self.stop.wait(min(60, 2 ** attempt)):
@@ -898,6 +939,7 @@ def describe_jobs(jobs):
         params += " (planted test)" if "text" in j["params"] else ""
         when = time.strftime("%a %H:%M", time.localtime(j["finished"] or j["started"] or j["submitted"]))
         progress = f", {j['done']}/{j['parts']} parts done, {j['running']} running" if "parts" in j else ""
+        progress += f", {j['failed']} FAILED" if j.get("failed") else ""
         what = " ".join(x for x in (j["search"], params.strip()) if x)
         out.append(f"  {j['id']:>3}  {j['status']:<9}  {what}{progress}  ({when})  {j['folder']}")
     return "Jobs:\n" + "\n".join(out)

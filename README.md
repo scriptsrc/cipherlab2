@@ -254,7 +254,8 @@ let Python accept connections: allow it on private networks only.
 
 Each job gets a folder in `cluster/` with the same files as a hunt, so the Hunt tab shows it, with the computers
 working on it. A part whose worker stops reporting for 2 minutes is given to another, so a computer can be switched
-off at any time. Stop the coordinator and start it again with the same `--out` to carry on: finished parts are kept.
+off at any time. A part that crashes is tried 3 times, then left out: the job ends as **failed**, with the error in its
+`summary.txt`, and its tracker draft says it is incomplete. Stop the coordinator and start it again with the same `--out` to carry on: finished parts are kept.
 Every finished job is added to `cluster/runs.jsonl` for the tracker. Jobs can also be submitted by a script, such as
 the AI harness, with a signed `POST /jobs` (see `cluster.request`).
 

@@ -72,6 +72,72 @@ def test_a_lost_part_is_redone_once(coord, monkeypatch):
     assert lines(coord.folder / job.folder / "parts-done.txt") == [part]
 
 
+def crashing(monkeypatch, crashes):
+    """Make part "b" of a small search crash its first `crashes` times. Returns the parts run, in order."""
+    ran = []
+
+    class Crashing(CL.QuickSearches):
+        name = "crashing"
+
+        def parts(self, hunt):
+            return ["a", "b", "c", "d"]
+
+        def run(self, hunt, part, ticks):
+            ran.append(part)
+            if part == "b" and ran.count("b") <= crashes:
+                raise RuntimeError("bad part")
+            return {"findings": []}
+
+    monkeypatch.setitem(CL.SEARCHES, "crashing", Crashing)
+    return ran
+
+
+def test_a_part_that_keeps_crashing_is_given_up_and_the_worker_carries_on(coord, monkeypatch):
+    ran = crashing(monkeypatch, crashes=99)
+    job = coord.submit("crashing")
+    w = CL.Worker(TOKEN, coord.address, threads=2, log=lambda m: None).start()
+    try:
+        assert wait_for(lambda: coord.jobs[job.id].status == "failed")
+        assert ran.count("b") == CL.TRIES and sorted(set(ran)) == ["a", "b", "c", "d"] and w.done == 3
+        again = coord.submit("columnar-every-order", {"narrowest": 3, "widest": 3, **PLANT})
+        assert wait_for(lambda: coord.jobs[again.id].status == "done")  # the worker's threads survived
+    finally:
+        w.stop.set()
+    assert "FAILED b: not searched" in (coord.folder / job.folder / "summary.txt").read_text(encoding="utf-8")
+    run = json.loads(lines(coord.folder / "runs.jsonl")[0])
+    assert run["failed"] == {"b": "RuntimeError('bad part')"}
+    runs = coord.folder / "runs.jsonl"
+    assert "INCOMPLETE" in T.report(runs=T.load_runs(runs))
+    entry = tomllib.loads(T.draft(run["run"], runs))["tried"][0]
+    assert entry["verdict"] == "not recorded" and "Not searched: 1 of 4" in entry["result"]
+
+
+def test_a_part_that_crashes_once_is_tried_again(coord, monkeypatch):
+    ran = crashing(monkeypatch, crashes=1)
+    job = coord.submit("crashing")
+    w = CL.Worker(TOKEN, coord.address, threads=1, log=lambda m: None).start()
+    try:
+        assert wait_for(lambda: coord.jobs[job.id].status == "done")
+    finally:
+        w.stop.set()
+    assert ran == ["a", "b", "c", "d", "b"]  # a part that crashed goes to the back of the queue
+
+
+def test_a_result_that_cannot_be_recorded_is_given_up_too(coord, monkeypatch):
+    crashing(monkeypatch, crashes=0)
+
+    def fold(self, hunt, part, *args, **kw):
+        if part == "b":
+            raise ValueError("can't record")
+    monkeypatch.setattr(CL.SEARCHES["crashing"], "fold", fold)
+    job = coord.submit("crashing")
+    w = CL.Worker(TOKEN, coord.address, threads=1, log=lambda m: None).start()
+    try:
+        assert wait_for(lambda: coord.jobs[job.id].status == "failed")
+    finally:
+        w.stop.set()
+
+
 def test_restart_carries_on_from_the_results_on_disk(tmp_path):
     folder = tmp_path / "cluster"
     co = CL.Coordinator(folder, TOKEN, port=0, announce=False, log=lambda m: None)

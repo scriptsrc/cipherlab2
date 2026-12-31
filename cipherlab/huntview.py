@@ -239,6 +239,8 @@ def render(st, folder, now=None, ink=None):
     unfinished = sum(wd["total"] - wd["done"] for wd in st.get("widths", []))
     if cluster and st.get("phase") == "cancelled":
         t.append("Cancelled on the coordinator.\n", warn)
+    elif cluster and s in ("finished", "ended") and unfinished:
+        t.append(f"{unfinished} parts were not searched because they kept crashing. The errors are in summary.txt.\n", warn)
     elif s in ("finished", "ended") and unfinished:
         t.append(f"Hit its time limit with {unfinished} every-order parts not done. Run the same command again "
                  "(with more --hours) to do just those.\n", warn)

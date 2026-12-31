@@ -116,7 +116,9 @@ def report(data=None, word="", width=100, runs=()):
             params = " ".join(f"{k}={v}" for k, v in r["params"].items())
             out += [f"  {r['run']}  [{r['search']} {params}]".replace(" ]", "]"),
                     para("Result: ", f"best {r['best_hits']}/{r['known']}, {r['full_matches']} full matches, "
-                                     f"{r['unlikely_to_be_luck']} unlikely to be luck"),
+                                     f"{r['unlikely_to_be_luck']} unlikely to be luck"
+                                     + (f". INCOMPLETE: {len(r['failed'])} of {r['parts']} parts kept crashing and were not "
+                                        "searched" if r.get("failed") else "")),
                     para("Ran: ", f"finished {when}, {r['hours']} h on {', '.join(r['machines']) or 'no computers'}"), ""]
     if ideas:
         out += ["What to try next, best first (promise x clarity / effort, each scored 1-5 by judgement)", ""]
@@ -156,7 +158,11 @@ def draft(run_name, runs_path):
                 f"{run['full_matches']} full matches, best {run['best_hits']}/{run['known']}.")
     model, scope, command = cluster.make_search(run["search"], run["params"]).describe()
     full, strong = run["full_matches"], run["unlikely_to_be_luck"]
-    if strong:
+    failed = run.get("failed") or {}
+    if failed:
+        verdict = "not recorded"
+        note = f"# INCOMPLETE: {len(failed)} of {run['parts']} parts kept crashing and were not searched, so nothing is ruled out."
+    elif strong:
         verdict, note = "not recorded", "# At least one full match is unlikely to be luck: look at it before choosing a verdict."
     elif full:
         verdict, note = "can't tell", "# Every full match is explained by luck. Use \"no match\" instead if few keys fit."
@@ -165,6 +171,8 @@ def draft(run_name, runs_path):
     result = f"Best {run['best_hits']}/{run['known']}. {full:,} full matches, {strong} unlikely to be luck."
     if run["strongest"]:
         result += f" Strongest: {run['strongest'][0]}"
+    if failed:
+        result += f" Not searched: {len(failed)} of {run['parts']} parts, which kept crashing."
     machines = ", ".join(f"{m} ({n} parts)" for m, n in run["machines"].items())
     when = datetime.date.fromtimestamp(run["finished"])
     parts, hours = run["parts"], run["hours"]
