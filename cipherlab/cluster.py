@@ -37,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cribs as X, hunt as H, kryptos, lang as L
+from . import cribs as X, grille as G, hunt as H, kryptos, lang as L
 
 PORT = 8019  # the coordinator's HTTP port
 DISCOVERY_PORT = 8018  # UDP port its announcements go to
@@ -179,6 +179,10 @@ class Search:
         """(model, scope, command) for a tracker entry."""
         raise NotImplementedError
 
+    def gaps(self, hunt):
+        """What a finished job left unsearched, as a sentence, or "". Its tracker draft then rules nothing out."""
+        return ""
+
 
 class EveryColumnOrder(Search):
     """Every column order from `narrowest` to `widest` columns, then a repeating key (hunt.py's every-order search).
@@ -249,7 +253,67 @@ class QuickSearches(Search):
                 f"--submit {self.name}")
 
 
-SEARCHES = {s.name: s for s in (EveryColumnOrder, QuickSearches)}
+class TurningGrille(Search):
+    """Every 10x10 turning grille with a repeating key of `shortest` to `longest` letters (see grille.py)."""
+    name = "turning-grille"
+    phase = "turning grilles"
+
+    def __init__(self, params):
+        super().__init__(params)
+        try:
+            G.check(self.text, self.cribs)
+        except ValueError as e:
+            raise ClusterError(str(e)) from None
+
+    @staticmethod
+    def check(params):
+        extra = set(params) - {"shortest", "longest"}
+        if extra:
+            raise ClusterError(f"unexpected parameters: {', '.join(sorted(extra))}")
+        lo, hi = params.get("shortest", 1), params.get("longest", 10)
+        if not (isinstance(lo, int) and isinstance(hi, int) and G.SHORTEST <= lo <= hi <= G.LONGEST):
+            raise ClusterError(f"shortest and longest must be whole numbers with {G.SHORTEST} <= shortest <= longest <= {G.LONGEST}")
+        return {"shortest": lo, "longest": hi}
+
+    def parts(self, hunt):
+        names = G.parts(self.params["shortest"], self.params["longest"])
+        hunt.grilles = {}  # key length -> parts done, parts, patterns that fit, ways not fully searched
+        for name in names:
+            hunt.grilles.setdefault(int(name.split("|")[0]), [0, 0, 0, 0])[1] += 1
+        return names
+
+    def label(self, part):
+        m, i, k, of = part.split("|")
+        return f"{m}-letter key, setting {int(i) + 1}, part {int(k) + 1} of {of}", 0, 1000
+
+    def run(self, hunt, part, ticks):
+        fits, missed, findings = G.run_part(hunt.text, hunt.cribs, part, ticks)
+        return {"fits": fits, "missed": missed, "findings": [finding_to_dict(f) for f in findings]}
+
+    def fold(self, hunt, part, result, seconds, save=True):
+        m = int(part.split("|")[0])
+        for f in result["findings"]:
+            hunt.record(finding_from_dict(f), f"turning grille, {m}-letter key", save=save)
+        with hunt.lock:
+            row = hunt.grilles[m]
+            row[0], row[2], row[3] = row[0] + 1, row[2] + result["fits"], row[3] + result["missed"]
+            hunt.progress[f"{m:>2}-letter keys"] = (
+                f"{row[0]}/{row[1]} parts, {row[2]:,} grilles fit" + (f", {row[3]:,} ways not fully searched" if row[3] else ""))
+
+    def gaps(self, hunt):
+        missed = {m: row[3] for m, row in hunt.grilles.items() if row[3]}
+        return (f"Too many grilles fit to look at them all with keys of {', '.join(map(str, missed))} letters: "
+                f"{sum(missed.values()):,} ways through the known letters were not fully searched.") if missed else ""
+
+    def describe(self):
+        lo, hi = self.params["shortest"], self.params["longest"]
+        return (f"Turning grille (10x10) with a repeating key of {lo if lo == hi else f'{lo}-{hi}'} letters",
+                f"All {G.patterns():.1e} hole patterns, turned either way, with the message or the ciphertext through the "
+                "holes, the grid by rows or columns, the spare cells first or last, key before or after, Vigenere and "
+                "Beaufort, 2 alphabets.", f"--submit {self.name} --shortest {lo} --longest {hi}")
+
+
+SEARCHES = {s.name: s for s in (EveryColumnOrder, QuickSearches, TurningGrille)}
 
 
 def check_target(target):
@@ -519,7 +583,7 @@ class Coordinator:
                "planted": o["search"].planted,
                "submitted": job.submitted, "started": job.started, "finished": job.finished,
                "hours": round((job.finished - (job.started or job.finished)) / 3600, 2),
-               "parts": len(o["todo"]), "failed": o["failed"], "machines": dict(machines), "code": version(),
+               "parts": len(o["todo"]), "failed": o["failed"], "gaps": o["search"].gaps(h), "machines": dict(machines), "code": version(),
                "known": len(X.letters_at(o["search"].cribs)), "best": best,
                "best_hits": max((f.hits for f in h.best.values()), default=0),
                "full_matches": len(full), "unlikely_to_be_luck": sum(f.chance < 1 for f in full),
