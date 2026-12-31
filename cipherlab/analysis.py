@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import cribs as X, encodings, lang as L, polybius
+from . import ciphers as C, cribs as X, encodings, lang as L, polybius
 
 RANDOM_IC = 1 / 26
 
@@ -154,6 +154,8 @@ def _analyze(raw: str, only_lang=None) -> Report:
         return _explain_nihilist(r, numbers)
     if polybius.adfgvx_shape(raw):
         return _explain_adfgvx(r)
+    if C.z340_shape(raw):
+        return _explain_z340(r)
     r.layers = encodings.peel(raw)
     visible = [c for c in raw if not c.isspace()]
 
@@ -267,6 +269,36 @@ def _explain_tokens(r, tokens, names):
     r.suggestions = [Suggestion("homophonic", "Homophonic substitution", 0.9 if ratio >= 3 else 0.5,
         f"{m} symbols for at most 26 letters over {n} positions. The Zodiac Killer's 1969 cipher worked this way. "
         "The solver starts from random guesses and reassigns one symbol at a time.")]
+    return r
+
+
+def _explain_z340(r):
+    """The Zodiac's stand-in symbols taken two at a time: a homophonic layer whose
+    pairs were read off the diagonals of a grid, so the order has to be undone too."""
+    items = [c for c in r.raw if not c.isspace()]
+    pairs = ["".join(items[i : i + 2]) for i in range(0, len(items), 2)]
+    names = [s for s, _ in Counter(pairs).most_common()]
+    number = {s: i for i, s in enumerate(names)}
+    tokens = np.array([number[p] for p in pairs], np.int64)
+    r.tokens, r.names, r.layers, r.arr, r.text = tokens, names, [], np.zeros(0, np.uint8), ""
+    n, m = len(tokens), len(names)
+    count = np.bincount(tokens)
+    r.freq = count / n
+    r.ic = float((count * (count - 1)).sum() / (n * (n - 1)))
+    r.facts += [
+        f"Every character is one of the Zodiac's 24 stand-in symbols, taken two at a time: {n} pairs, {m} distinct.",
+        "Each pair stands for one letter, and common letters hold more pairs than rare ones: a homophonic layer, "
+        "hiding the letter counts the way Practice 9 does.",
+        f"The commonest pair, {names[0]}, appears {count[0]} times.",
+        "The real 340 was a homophonic substitution plus a diagonal transposition, solved in 2020; Cipherlab's "
+        "version simplifies it: the letters hide among symbol pairs instead of single symbols, and the pairs "
+        "are read off in one plain diagonal reading. The z340 attack tries every grid width, reads the pairs "
+        "back, and attacks the homophonic layer.",
+    ]
+    r.suggestions.append(Suggestion("z340", "The Zodiac's second cipher", 0.9,
+        f"{m} symbol pairs for at most 26 letters over {n} positions, read off the diagonals of an unknown-width "
+        "grid. The solver tries each width, undoes the diagonals, and runs the homophonic attack at the width "
+        "that beats noise."))
     return r
 
 

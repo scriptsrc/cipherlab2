@@ -69,6 +69,62 @@ def number_table(uni, size=52, seed=0):
     return {chr(65 + i): [next(it) for _ in range(n)] for i, n in enumerate(share)}
 
 
+# The Zodiac's symbols: 24 stand-ins in the style of his hand-drawn ones. The real 340,
+# solved in 2020, was a homophonic substitution plus a diagonal transposition; Cipherlab
+# simplifies it by hiding each letter among pairs of these symbols instead of single ones.
+ZODIAC24 = "0123456789!?()#@%&*+=/:,"
+
+
+def zodiac_table(uni, size=52, seed=0):
+    """Symbol pairs shared out so common letters get more of them, each pair to one letter."""
+    pairs = [ZODIAC24[i] + ZODIAC24[j] for i in range(24) for j in range(24)]
+    symbols = [str(p) for p in np.random.default_rng(seed).permutation(np.array(pairs))[:size]]
+    share = np.ones(26, int)
+    while share.sum() < size:
+        share[np.argmax(uni / share)] += 1
+    it = iter(symbols)
+    return {chr(65 + i): [next(it) for _ in range(n)] for i, n in enumerate(share)}
+
+
+def diagonal_indices(n, width):
+    """Cells of a row-by-row grid, in the order read off along its diagonals."""
+    return np.array(sorted(range(n), key=lambda i: (i // width + i % width, i // width)), np.int64)
+
+
+def z340(text, table, width, seed=0):
+    """The Zodiac's second cipher, simplified: the real 340 was a homophonic substitution
+    plus a diagonal transposition, solved in 2020. Here each letter becomes one of several
+    symbol pairs instead of single symbols, and the pairs are read off in one plain
+    diagonal reading of a `width`-column grid."""
+    rng = np.random.default_rng(seed)
+    syms = [str(rng.choice(table[c])) for c in to_text(letters(text))]
+    order = diagonal_indices(len(syms), width)
+    return "".join(syms[i] for i in order)
+
+
+def unz340(cipher, table, width):
+    """Undo z340: the diagonals first, then each symbol pair back to its letter."""
+    back = {sym: c for c, syms in table.items() for sym in syms}
+    n = len(cipher) // 2
+    order = diagonal_indices(n, width)
+    s = [""] * n
+    for j, i in enumerate(order):
+        s[i] = cipher[2 * j : 2 * j + 2]
+    return "".join(back[sym] for sym in s)
+
+
+def z340_shape(raw):
+    """True when raw looks like z340: pairs of the Zodiac's 24 stand-in symbols,
+    long enough for the diagonals to be read back and attacked.
+
+    Times, dates and percentages are written with the same digits and a few of the
+    marks, so they reach the character set too; but a table of them uses far fewer
+    symbols than a real 340, which at this length uses nearly all 24."""
+    items = [c for c in raw if not c.isspace()]
+    return (len(items) >= 120 and len(items) % 2 == 0
+            and set(items) <= set(ZODIAC24) and len(set(items)) >= 16)
+
+
 def playfair_square(word):
     """25 letters, row by row. I and J share a cell."""
     return keyed_alphabet(fold(word).replace("J", "I")).replace("J", "")

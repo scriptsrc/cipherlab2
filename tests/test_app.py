@@ -75,6 +75,17 @@ async def test_zodiac_in_the_interface():
         assert app.query_one("#periods").display
 
 
+async def test_z340_cracks_in_the_interface():
+    app = CipherLab("z340")
+    async with app.run_test(size=(130, 45)) as pilot:
+        await wait(pilot, lambda: app.report)
+        assert app.report.suggestions[0].solver == "z340"
+        await pilot.press("ctrl+g")  # the width search plus the attack take longer than the others
+        await wait(pilot, lambda: app.shown and not app.running and not app.dirty, seconds=180)
+        assert app.shown[0][1].text.startswith("TOSHERLOCKHOLMES")
+        assert app.shown[0][1].verdict == "Solved"
+
+
 async def test_clear_empties_box_and_sample_can_be_picked_again():
     app = CipherLab("k1")
     async with app.run_test(size=(130, 45)) as pilot:
