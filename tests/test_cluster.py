@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from cipherlab import ciphers as C, cluster as CL, hunt as H, tracker as T
+from cipherlab import ciphers as C, cluster as CL, grille as G, hunt as H, tracker as T
 from tests.test_hunt import CRIBS, P, enc
 
 TOKEN = "t" * 64
@@ -57,6 +57,35 @@ def test_two_workers_find_the_planted_answer_and_match_one_computer(coord, tmp_p
     assert run["planted"] and run["full_matches"] == len(alone.full) and run["best_hits"] == 24 and run["parts"] == 44
     status = json.loads((job / "status.json").read_text())
     assert status["finished"] and not status["running"]
+
+
+@pytest.mark.slow
+def test_turning_grille_job_finds_a_planted_answer(coord):
+    turns = [3, 1, 0, 2, 2, 0, 1, 3, 3, 0, 2, 1, 0, 0, 3, 2, 1, 1, 2, 3, 0, 1, 3, 2, 0]
+    cipher = G.encrypt(P, turns, "KEY", G.SETTINGS[37])
+    job = coord.submit("turning-grille", {"shortest": 3, "longest": 3, "text": cipher, "cribs": PLANT["cribs"]})
+    w = CL.Worker(TOKEN, coord.address, threads=4, log=lambda m: None).start()
+    try:
+        assert wait_for(lambda: coord.jobs[job.id].status == "done", 120)
+    finally:
+        w.stop.set()
+    found = [json.loads(x) for x in lines(coord.folder / job.folder / "findings.jsonl")]
+    assert max(found, key=lambda f: f["fit"])["text"] == P
+    run = json.loads(lines(coord.folder / "runs.jsonl")[0])
+    assert run["parts"] == 128 and run["best_hits"] == 24 and not run["gaps"] and not run["failed"]
+    assert "128/128 parts" in (coord.folder / job.folder / "summary.txt").read_text(encoding="utf-8")
+
+
+def test_a_run_with_gaps_rules_nothing_out(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    run = {"run": "job-1-turning-grille", "search": "turning-grille", "params": {"shortest": 1, "longest": 9},
+           "finished": time.time(), "hours": 1, "parts": 1, "machines": {}, "known": 24, "best_hits": 0, "full_matches": 0,
+           "unlikely_to_be_luck": 0, "strongest": []}
+    for gaps, verdict in (("", "ruled out"), ("5 ways were not fully searched.", "not recorded")):
+        runs.write_text(json.dumps(run | {"gaps": gaps}) + "\n")
+        entry = tomllib.loads(T.draft("job-1-turning-grille", runs))
+        assert not T.problems(entry)
+        assert entry["tried"][0]["verdict"] == verdict and gaps in entry["tried"][0]["result"]
 
 
 def test_a_lost_part_is_redone_once(coord, monkeypatch):
@@ -191,6 +220,8 @@ def test_only_registered_searches_with_sound_parameters_are_queued(coord):
     for search, params, said in (("rm -rf", {}, "no search called"),
                                  ("columnar-every-order", {"widest": 30}, "widest"),
                                  ("columnar-every-order", {"command": "x"}, "unexpected"),
+                                 ("turning-grille", {"longest": 17}, "longest"),
+                                 ("turning-grille", {"text": CT[:80], "cribs": "22:EAST"}, "94 to 100"),
                                  ("quick", {"text": CT}, "both text and cribs")):
         with pytest.raises(CL.ClusterError, match=said):
             CL.request(coord.address, TOKEN, "POST", "/jobs", {"search": search, "params": params})
