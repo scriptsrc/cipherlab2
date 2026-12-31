@@ -12,8 +12,8 @@ The thoughts are Claude's, from reading the code in December 2026. Nothing here 
 | 3 | [More cipher types](#3-more-cipher-types) | Started (PRs #8, #10) | |
 | 4 | [Zodiac Z340](#4-zodiac-z340) | Simplified version built (PR #14) | |
 | 5 | [Graphics cards](#5-graphics-cards) | Open | |
-| 6 | [AI harness](#6-ai-harness) | Open | K4 tracker |
-| 7 | [Cluster](#7-cluster) | Open | A search worth days of computing |
+| 6 | [AI harness](#6-ai-harness) | Open | K4 tracker; the cluster's job queue is ready for it |
+| 7 | [Cluster](#7-cluster) | Built; not yet tried on two computers | |
 | 8 | [Deploy to the phoenix server](#8-deploy-to-the-phoenix-server) | Open | AI harness |
 
 **More computing power may not crack K4.** Only 24 letters are known. The 13–24 column searches already found more
@@ -129,7 +129,8 @@ before comparing speed.
 doesn't need the cluster to be useful. The main risk is mistaking luck for a result.
 
 **Next step:** Start small, on one computer: read the tracker, propose one new test, and have a person approve it. Every
-new search should find a planted answer before its K4 result counts.
+new search should find a planted answer before its K4 result counts. The cluster is ready for it: the harness can read
+`runs.jsonl`, submit jobs (planted ones too) with a signed `POST /jobs`, and never needs a commit for a finished run.
 
 ## 7. Cluster
 
@@ -138,7 +139,15 @@ new search should find a planted answer before its K4 result counts.
 **Thoughts:** Several long searches already split into parts and can resume, so a simple shared job queue may be enough.
 It's only worth building once a search deserves days of computing. Hunts now work on Windows as well as macOS.
 
-**Next step:** Before building anything, split one search by hand across two computers and merge the results.
+**Built:** a coordinator keeps a job queue and each job's output folder, and workers on other computers find it by
+broadcast, take parts, and send back results (`--coordinate`, `--worker`, `--submit`; see the README). Requests are
+signed with a shared token, and workers only run searches built into cipherlab. Finished jobs go to `runs.jsonl`, outside
+git, and the tracker lists them until someone reviews them. The every-column-order search and the quick searches can
+run on it. Jobs can carry a planted ciphertext, so a search can prove it finds an answer first.
+
+**Next step:** Try it on a Mac and a Windows PC. The 13-column search is done (`columnar-13`), so the first real job is
+every 14-column order: about 14 times the work, roughly two weeks on one 10-core laptop. Then add the other resumable
+searches (double columnar, Quagmire alphabets, poem code) as job types.
 
 ## 8. Deploy to the phoenix server
 

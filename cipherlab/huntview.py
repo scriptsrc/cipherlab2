@@ -16,9 +16,14 @@ STALE = 60  # seconds without a status update before a run that should be going 
 
 
 def find_runs(root="."):
-    """Folders directly under root that hold a hunt's output, most recently updated first."""
+    """Folders directly under root that hold a hunt's output, most recently updated first. A cluster
+    coordinator's folder (it holds queue.json) is looked into: each of its jobs is a hunt."""
     runs = []
+    folders = []
     for d in Path(root).iterdir():
+        if d.is_dir():
+            folders += [j for j in d.iterdir() if j.is_dir()] if (d / "queue.json").exists() else [d]
+    for d in folders:
         if d.is_dir():
             files = [d / "status.json", d / "summary.txt"]
             times = [f.stat().st_mtime for f in files if f.exists()]
@@ -225,11 +230,18 @@ def render(st, folder, now=None, ink=None):
     if st.get("workers"):
         bits.append(f"{st['workers']} threads")
     t.append("  " + " · ".join(bits) + "\n", muted)
+    cluster = st.get("machines") is not None
     if s == "stopped":
-        t.append(f"No update for {ago(now - (st.get('updated') or now))} and the process has gone. Run the same command "
-                 "again to resume the every-order search where it left off.\n", warn)
+        again = ("Start the coordinator again with the same --out to carry on" if cluster else
+                 "Run the same command again to resume the every-order search")
+        t.append(f"No update for {ago(now - (st.get('updated') or now))} and the process has gone. {again} "
+                 "where it left off.\n", warn)
     unfinished = sum(wd["total"] - wd["done"] for wd in st.get("widths", []))
-    if s in ("finished", "ended") and unfinished:
+    if cluster and st.get("phase") == "cancelled":
+        t.append("Cancelled on the coordinator.\n", warn)
+    elif cluster and s in ("finished", "ended") and unfinished:
+        t.append(f"{unfinished} parts were not searched because they kept crashing. The errors are in summary.txt.\n", warn)
+    elif s in ("finished", "ended") and unfinished:
         t.append(f"Hit its time limit with {unfinished} every-order parts not done. Run the same command again "
                  "(with more --hours) to do just those.\n", warn)
     if st.get("legacy"):
@@ -252,7 +264,8 @@ def render(st, folder, now=None, ink=None):
     if st.get("legacy") and not widths and not st.get("random") and s == "probably running":
         t.append("\nEvery column order\n", "bold")
         t.append(f"  {st.get('parts_done') or 0} parts finished so far. Each part shows here when it finishes.\n", muted)
-    if widths or running:
+    columnar = [r for r in running if r.get("width")]
+    if widths or columnar:
         t.append("\nEvery column order\n", "bold")
         for wd in widths:
             live = [r for r in running if r["name"] == wd["name"]]
@@ -270,15 +283,29 @@ def render(st, folder, now=None, ink=None):
                      f"{time.strftime('%a %H:%M', time.localtime(now + left))}.\n", muted)
         elif left is None and s in ("running", "probably running"):
             t.append("  No estimate of time left until a part has made some progress.\n", muted)
-        if running:
-            t.append(f"\n  Running now ({len(running)} part{'s' if len(running) != 1 else ''})\n", "bold")
-            for r in running:
+    if running:
+        t.append(f"\n  Running now ({len(running)} part{'s' if len(running) != 1 else ''})\n", "bold")
+        for r in running:
+            if r.get("width"):
                 t.append(f"  {r['width']:>2} columns, {short(r['name'].split('(')[-1].rstrip(')')):<8} ")
                 t.append(bar(r["fraction"], 16), accent)
                 t.append(f" {r['fraction']:>4.0%}  {ago(now - r['began']):>10}", "")
-                if r["best"]:
-                    t.append(f"  best {r['best']}/{known}", muted)
-                t.append("\n")
+            else:
+                t.append(f"  {r['name']:<40} {ago(now - r['began']):>10}")
+            if r["best"]:
+                t.append(f"  best {r['best']}/{known}", muted)
+            if r.get("machine"):
+                t.append(f"  on {r['machine']}", muted)
+            t.append("\n")
+
+    if st.get("machines") is not None and s in ("running", "probably running"):
+        ms = st["machines"]
+        t.append(f"\nComputers working ({len(ms)})\n", "bold")
+        if not ms:
+            t.append("  None yet. Start `python -m cipherlab --worker` on a computer with the cluster token.\n", muted)
+        for m in sorted(ms, key=lambda m: m["host"]):
+            t.append(f"  {m['host']:<28} {m['os']:<22} {m['threads']:>3} threads  {m['parts_done']:>4} parts done"
+                     f"  seen {ago(now - m['last_seen'])} ago\n")
 
     if st.get("random"):
         r = st["random"]
