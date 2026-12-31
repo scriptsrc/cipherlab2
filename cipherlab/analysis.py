@@ -290,9 +290,10 @@ def _explain_z340(r):
         "Each pair stands for one letter, and common letters hold more pairs than rare ones: a homophonic layer, "
         "hiding the letter counts the way Practice 9 does.",
         f"The commonest pair, {names[0]}, appears {count[0]} times.",
-        "Cipherlab's version of the Zodiac's second cipher adds a twist the real 340 did not have: the pairs are "
-        "not in writing order, they were read off along the diagonals of a grid. The z340 attack tries every "
-        "grid width, reads the pairs back, and attacks the homophonic layer.",
+        "The real 340 was a homophonic substitution plus a diagonal transposition, solved in 2020; Cipherlab's "
+        "version simplifies it: the letters hide among symbol pairs instead of single symbols, and the pairs "
+        "are read off in one plain diagonal reading. The z340 attack tries every grid width, reads the pairs "
+        "back, and attacks the homophonic layer.",
     ]
     r.suggestions.append(Suggestion("z340", "The Zodiac's second cipher", 0.9,
         f"{m} symbol pairs for at most 26 letters over {n} positions, read off the diagonals of an unknown-width "

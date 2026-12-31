@@ -69,8 +69,9 @@ def number_table(uni, size=52, seed=0):
     return {chr(65 + i): [next(it) for _ in range(n)] for i, n in enumerate(share)}
 
 
-# The Zodiac's symbols: 24 stand-ins in the style of his hand-drawn ones, used in pairs
-# so every letter can have several of its own (the real 340 was a plain substitution).
+# The Zodiac's symbols: 24 stand-ins in the style of his hand-drawn ones. The real 340,
+# solved in 2020, was a homophonic substitution plus a diagonal transposition; Cipherlab
+# simplifies it by hiding each letter among pairs of these symbols instead of single ones.
 ZODIAC24 = "0123456789!?()#@%&*+=/:,"
 
 
@@ -91,8 +92,10 @@ def diagonal_indices(n, width):
 
 
 def z340(text, table, width, seed=0):
-    """The Zodiac's second cipher as Cipherlab plays it: each letter becomes one of several
-    symbol pairs, then the pairs are read off along the diagonals of a `width`-column grid."""
+    """The Zodiac's second cipher, simplified: the real 340 was a homophonic substitution
+    plus a diagonal transposition, solved in 2020. Here each letter becomes one of several
+    symbol pairs instead of single symbols, and the pairs are read off in one plain
+    diagonal reading of a `width`-column grid."""
     rng = np.random.default_rng(seed)
     syms = [str(rng.choice(table[c])) for c in to_text(letters(text))]
     order = diagonal_indices(len(syms), width)
@@ -112,10 +115,14 @@ def unz340(cipher, table, width):
 
 def z340_shape(raw):
     """True when raw looks like z340: pairs of the Zodiac's 24 stand-in symbols,
-    long enough for the diagonals to be read back and attacked."""
+    long enough for the diagonals to be read back and attacked.
+
+    Times, dates and percentages are written with the same digits and a few of the
+    marks, so they reach the character set too; but a table of them uses far fewer
+    symbols than a real 340, which at this length uses nearly all 24."""
     items = [c for c in raw if not c.isspace()]
     return (len(items) >= 120 and len(items) % 2 == 0
-            and set(items) <= set(ZODIAC24) and len(set(items)) >= 12)
+            and set(items) <= set(ZODIAC24) and len(set(items)) >= 16)
 
 
 def playfair_square(word):

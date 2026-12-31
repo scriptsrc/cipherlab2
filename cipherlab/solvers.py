@@ -409,7 +409,8 @@ def _homophonic(r, lang, key, margin, tries):
 
 
 _Z340_WIDTHS = {}  # raw text -> grid width, so the language jobs share one search
-_WIDTH_LOCK = threading.Lock()
+_Z340_SEARCHES = {}  # raw text -> the lock guarding that text's one search
+_MAIN_LOCK = threading.Lock()  # guards both dictionaries
 
 
 def _z340_undo(tokens, n, width):
@@ -434,32 +435,40 @@ def _z340_width(r, stop):
     Every width is read back and given a short attack, eight seeds averaged, so
     noise cannot out-rank the true width by luck of one. The three best then run
     a real attack against a shuffled copy of themselves, and only a width that
-    clearly beats its own noise wins."""
-    with _WIDTH_LOCK:
+    clearly beats its own noise wins.
+
+    The first language job to reach a text does the search; the others wait on
+    that text's lock and take the result, so several languages starting together
+    pay for the sweep once, not once per language."""
+    with _MAIN_LOCK:
         if r.raw in _Z340_WIDTHS:
             return _Z340_WIDTHS[r.raw]
-    n, m, q = len(r.tokens), len(r.names), L.QUAD["en"]
-    state = np.random.get_state()
-    try:
-        scores = np.zeros(n - 1)
-        for seed in range(100, 108):
-            for w in range(1, n):
-                if w % 64 == 0 and stop.is_set():
+        search = _Z340_SEARCHES.setdefault(r.raw, threading.Lock())
+    with search:
+        if r.raw in _Z340_WIDTHS:
+            return _Z340_WIDTHS[r.raw]
+        n, m, q = len(r.tokens), len(r.names), L.QUAD["en"]
+        state = np.random.get_state()
+        try:
+            scores = np.zeros(n - 1)
+            for seed in range(100, 108):
+                for w in range(1, n):
+                    if w % 64 == 0 and stop.is_set():
+                        return None
+                    scores[w - 1] += _z340_attack(_z340_undo(r.tokens, n, w), m, q, 6_000, seed) / 8
+            best, width = 0.1, None
+            for w in np.argsort(-scores)[:3] + 1:
+                if stop.is_set():
                     return None
-                scores[w - 1] += _z340_attack(_z340_undo(r.tokens, n, w), m, q, 6_000, seed) / 8
-        best, width = 0.1, None
-        for w in np.argsort(-scores)[:3] + 1:
-            if stop.is_set():
-                return None
-            p = _z340_undo(r.tokens, n, int(w))
-            real = max(_z340_attack(p, m, q, STEPS, s) for s in (11, 12))
-            noise = max(_z340_attack(np.random.default_rng(int(w) * 7).permutation(p), m, q, STEPS, s) for s in (13, 14))
-            if real - noise > best:
-                best, width = real - noise, int(w)
-    finally:
-        np.random.set_state(state)
-    with _WIDTH_LOCK:
-        _Z340_WIDTHS[r.raw] = width
+                p = _z340_undo(r.tokens, n, int(w))
+                real = max(_z340_attack(p, m, q, STEPS, s) for s in (11, 12))
+                noise = max(_z340_attack(np.random.default_rng(int(w) * 7).permutation(p), m, q, STEPS, s) for s in (13, 14))
+                if real - noise > best:
+                    best, width = real - noise, int(w)
+        finally:
+            np.random.set_state(state)
+        with _MAIN_LOCK:
+            _Z340_WIDTHS[r.raw] = width
     return width
 
 

@@ -126,8 +126,10 @@ def _build():
         Sample("adfgvx", "Practice 14: six letters", C.adfgvx(MOBY, C.adfgvx_square("PAINVIN"), "SPRING"),
                "The German army's field cipher of 1918, broken that June by Georges Painvin.", "CALLMEISHMAEL"),
         Sample("z340", "Practice 15: the Zodiac's 340", C.z340(HOLMES, C.zodiac_table(L.UNI["en"]), 12, seed=3),
-               "The killer's second cipher was a plain substitution; here each letter also hides among "
-               "pairs of his symbols, and the pairs are read off along the diagonals of a 12-column grid. "
+               "The killer's second cipher was a homophonic substitution plus a diagonal transposition, "
+               "solved in 2020. Cipherlab's version simplifies it: each letter hides among pairs of his "
+               "symbols instead of single ones, and the pairs are read off in one plain diagonal "
+               "reading of a 12-column grid. "
                "Two layers at once used to be too much for the attacks here, but the z340 attack tries "
                "every grid width, undoes the diagonals, and attacks the homophonic layer. The passage is "
                "the same one as Practice 2.", "TOSHERLOCKHOLMES"),

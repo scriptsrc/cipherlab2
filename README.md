@@ -220,8 +220,9 @@ To follow a hunt, open the app's **Hunt** tab (tab 5). It finds output folders i
 every 2 seconds: whether the run is still going, any full match luck can't explain, each width of the every-order
 search with progress inside the parts still running, a rough time left, and the best result in each space.
 
-Hill, double transposition, Enigma and
-ciphers that combine homophones with transposition (Zodiac's 340) are not covered.
+Hill, double transposition and Enigma are not covered. Ciphers that combine homophones with transposition are not searched by the
+hunt either; the Zodiac's 340 (a homophonic substitution plus a diagonal transposition, solved in 2020) is cracked by the app in
+Cipherlab's simplified form: symbol pairs instead of single symbols, read off in one plain diagonal reading (Practice 15).
 
 ## How it is laid out
 
