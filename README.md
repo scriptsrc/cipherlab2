@@ -15,6 +15,15 @@ On a new machine, create the environment first: `uv venv --python 3.13 && uv pip
 
 The web server listens on localhost only and has no login. Don't expose it to a network.
 
+## Tests
+
+    .venv/bin/python -m pytest           # the quick tier, about 4 minutes
+    .venv/bin/python -m pytest --slow    # everything, about 30 minutes
+
+Tests that take 5 seconds or more are marked `@pytest.mark.slow` (for a parametrized test, only its slow cases), and
+run only with `--slow`. Run them before merging a change to the solvers or the hunt. Mark a new test slow if it takes
+5 seconds or more; `--durations=20` lists the slowest.
+
 ## What it can crack
 
 Caesar, Atbash, affine, simple substitution (including invented symbols), homophonic substitution (several symbols per letter,

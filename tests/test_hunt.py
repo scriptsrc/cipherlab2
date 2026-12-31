@@ -1,5 +1,6 @@
 """Each search space must find an answer planted in it, and nothing on real K4."""
 import numpy as np
+import pytest
 
 from cipherlab import ciphers as C, cribs as X, hunt as H, kernels as K, kryptos as Y, lang as L, samples as S
 
@@ -97,6 +98,7 @@ def test_quick_spaces_rule_out_on_k4():
         assert not f.full or f.chance > 1
 
 
+@pytest.mark.slow
 def test_exact_models_solver_in_the_app():
     from cipherlab import analysis, solvers
     cribs = " ".join(f"{c.start}:{c.word}" for c in CRIBS)

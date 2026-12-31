@@ -16,7 +16,12 @@ def plain(c):
     return L.to_text(L.letters(c.text))
 
 
-@pytest.mark.parametrize("s", [s for s in S.SAMPLES if s.answer], ids=lambda s: s.id)
+# Samples whose attack takes 5 seconds or more run only with --slow
+SLOW_SAMPLES = {"mono", "homophonic", "bifid", "foursquare", "pt109", "z408"}
+
+
+@pytest.mark.parametrize("s", [pytest.param(s, id=s.id, marks=[pytest.mark.slow] if s.id in SLOW_SAMPLES else [])
+                               for s in S.SAMPLES if s.answer])
 def test_sample_solved_end_to_end(s):
     _, res = crack(s.text, alphabet=s.alphabet)
     assert plain(res[0]).startswith(s.answer)
@@ -38,7 +43,7 @@ def test_k4_is_not_claimed_solved():
     assert all(c.verdict != "Solved" for c in res)
 
 
-@pytest.mark.parametrize("n", [20, 40, 80, 160, 320])
+@pytest.mark.parametrize("n", [20, 40, 80, pytest.param(160, marks=pytest.mark.slow), pytest.param(320, marks=pytest.mark.slow)])
 def test_random_letters_never_solved(n):
     for seed in range(3):
         t = L.to_text(np.random.default_rng(seed * 100 + n).integers(0, 26, n))
@@ -47,7 +52,7 @@ def test_random_letters_never_solved(n):
         assert not bad
 
 
-@pytest.mark.parametrize("n", [30, 80, 200])
+@pytest.mark.parametrize("n", [30, 80, pytest.param(200, marks=pytest.mark.slow)])
 def test_scrambled_english_never_solved(n):
     # Real letter counts in a random order: the hardest noise to reject.
     for seed in range(3):

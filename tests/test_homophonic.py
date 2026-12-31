@@ -31,11 +31,12 @@ def test_numbers(n):
 
 
 @pytest.mark.parametrize("lang", ["fr", "de", "es", "it"])
+@pytest.mark.slow
 def test_wrong_language_not_solved(lang):
     assert all(c.verdict != "Solved" for c in crack(S.Z408, lang))
 
 
-@pytest.mark.parametrize("n", [100, 180, 250, 408])
+@pytest.mark.parametrize("n", [100, 180, pytest.param(250, marks=pytest.mark.slow), pytest.param(408, marks=pytest.mark.slow)])
 @pytest.mark.parametrize("seed", [1, 2])
 def test_shuffled_not_solved(n, seed):
     t = "".join(np.random.default_rng(seed).permutation(SYMBOLS)[:n])

@@ -50,6 +50,7 @@ def test_the_shape_is_recognised():
     assert not C.z340_shape(S.GOLD_BUG)
 
 
+@pytest.mark.slow
 def test_the_solver_cracks_a_fresh_grid():
     text = C.z340(FULL[:320], C.zodiac_table(L.UNI["en"], seed=5), 12, seed=7)
     r = A.analyze(text)

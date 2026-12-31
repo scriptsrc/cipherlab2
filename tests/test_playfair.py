@@ -21,11 +21,13 @@ def test_pt109_transcription():
     assert text.startswith("PTBOATONEOWENINELOSTINACTIONINBLACKETTSTRAIT") and text.endswith("REQUESTANYINFORMATIONX")
 
 
+@pytest.mark.slow
 def test_pt109_cracked_without_the_key():
     _, res = crack(S.PT109)
     assert "LOSTINACTIONINBLACKETTSTRAITTWOMILES" in res[0].text and res[0].verdict == "Solved"
 
 
+@pytest.mark.slow
 def test_keyword_hint():
     _, res = crack(S.PT109, alphabet="Royal New Zealand Navy")
     assert res[0].text.startswith("PTBOATONEOWENINELOST")
@@ -44,7 +46,7 @@ def test_french():
     assert res[0].text.startswith("LANNEEFUTMARQUEEPARUNEVENEMENTBIZARRE")
 
 
-@pytest.mark.parametrize("n", [60, 80, 100, 160])
+@pytest.mark.parametrize("n", [60, 80, pytest.param(100, marks=pytest.mark.slow), 160])
 @pytest.mark.parametrize("seed", [0, 1])
 def test_shuffled_not_solved(n, seed):
     a = np.random.default_rng(seed).permutation(L.letters(C.playfair(FULL, "MONARCHY")))[:n]
