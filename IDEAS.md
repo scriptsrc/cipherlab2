@@ -10,7 +10,7 @@ The thoughts are Claude's, from reading the code in December 2026. Nothing here 
 | 1 | [K4 tracker](#1-k4-tracker) | Done (PR #3) | |
 | 2 | [CyberChef ideas](#2-cyberchef-ideas) | Decoder ranking and common formats built | |
 | 3 | [More cipher types](#3-more-cipher-types) | Started (PRs #8, #10) | |
-| 4 | [Zodiac Z340](#4-zodiac-z340) | Open | |
+| 4 | [Zodiac Z340](#4-zodiac-z340) | Simplified version built (PR #14) | |
 | 5 | [Graphics cards](#5-graphics-cards) | Open | |
 | 6 | [AI harness](#6-ai-harness) | Open | K4 tracker |
 | 7 | [Cluster](#7-cluster) | Open | A search worth days of computing |
@@ -100,8 +100,15 @@ add next to the existing ones (AMSCO, Redefence, Cadenus, Nicodemus), then Porta
 **Thoughts:** A great test, because the answer is known: homophonic substitution plus a diagonal transposition. It also
 fills a gap the README names. The models may have seen the published solution, so solving Z340 alone proves little.
 
-**Next step:** Make a few new ciphers built the same way with different text and keys, and score each model on those as
-well as on Z340.
+**Built:** Qwen4 wrote a simplified version (PR #14): a cipher, a practice sample, and an attack that cracks it without
+the key. It writes each letter as a pair of symbols and reads the grid along plain diagonals. The real Z340 uses single
+symbols, and steps one row down and two columns across in separate sections, so this attack doesn't solve it.
+
+**Next steps**, in order:
+
+1. Add the real Z340 text and its reading order, and check the result against the published solution.
+2. To compare models, make a few new ciphers built the same way with different text and keys, and score each model on
+   those as well as on Z340.
 
 ## 5. Graphics cards
 
