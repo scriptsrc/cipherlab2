@@ -142,8 +142,8 @@ It's only worth building once a search deserves days of computing. Hunts now wor
 **Built:** a coordinator keeps a job queue and each job's output folder, and workers on other computers find it by
 broadcast, take parts, and send back results (`--coordinate`, `--worker`, `--submit`; see the README). Requests are
 signed with a shared token, and workers only run searches built into cipherlab. Finished jobs go to `runs.jsonl`, outside
-git, and the tracker lists them until someone reviews them. The every-column-order search and the quick searches can
-run on it. Jobs can carry a planted ciphertext, so a search can prove it finds an answer first.
+git, and the tracker lists them until someone reviews them. The every-column-order search, the quick searches and
+turning grilles with a repeating key can run on it. Jobs can carry a planted ciphertext, so a search can prove it finds an answer first.
 
 **Next step:** Try it on a Mac and a Windows PC. The 13-column search is done (`columnar-13`), so the first real job is
 every 14-column order: about 14 times the work, roughly two weeks on one 10-core laptop. Then add the other resumable

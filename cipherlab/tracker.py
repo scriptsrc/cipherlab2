@@ -162,13 +162,18 @@ def draft(run_name, runs_path):
     if failed:
         verdict = "not recorded"
         note = f"# INCOMPLETE: {len(failed)} of {run['parts']} parts kept crashing and were not searched, so nothing is ruled out."
+    elif run.get("gaps"):
+        verdict, note = "not recorded", "# INCOMPLETE: part of this space was not searched, so nothing is ruled out."
     elif strong:
         verdict, note = "not recorded", "# At least one full match is unlikely to be luck: look at it before choosing a verdict."
     elif full:
         verdict, note = "can't tell", "# Every full match is explained by luck. Use \"no match\" instead if few keys fit."
     else:
         verdict, note = "ruled out", "# No key fits every known letter, and the search was exhaustive."
-    result = f"Best {run['best_hits']}/{run['known']}. {full:,} full matches, {strong} unlikely to be luck."
+    result = (f"Best {run['best_hits']}/{run['known']}. {full:,} full matches, {strong} unlikely to be luck."
+              if run["best_hits"] else "Nothing fits every known letter.")
+    if run.get("gaps"):
+        result += " " + run["gaps"]
     if run["strongest"]:
         result += f" Strongest: {run['strongest'][0]}"
     if failed:

@@ -243,6 +243,7 @@ on the same network, a worker takes parts of the jobs and sends back the results
     .venv/bin/python -m cipherlab --worker                        # each other computer, until Ctrl-C
 
     .venv/bin/python -m cipherlab --submit columnar-every-order --narrowest 14 --widest 14
+    .venv/bin/python -m cipherlab --submit turning-grille --shortest 1 --longest 10
     .venv/bin/python -m cipherlab --submit quick                  # the hunt's quick searches, one part each
     .venv/bin/python -m cipherlab --jobs                          # or watch them in the Hunt tab
     .venv/bin/python -m cipherlab --cancel 3
@@ -261,6 +262,10 @@ the AI harness, with a signed `POST /jobs` (see `cluster.request`).
 
 To check that a search finds an answer before trusting its K4 result, give it a ciphertext with a planted answer:
 `--submit columnar-every-order --narrowest 6 --widest 6 --text CIPHERTEXT --cribs "22:EASTNORTHEAST 64:BERLINCLOCK"`.
+
+`turning-grille` tries every 10x10 turning grille with a repeating key. There are 4^25 hole patterns, so `grille.py`
+builds them cell by cell and drops each as soon as two known letters disagree about the key. Longer keys take longer:
+they are dropped later. From about 13 letters, wrong grilles start to fit K4's clues by luck, so read a match's text.
 
 **Setting it up safely.** The coordinator makes a random token in `~/.cipherlab/cluster-token` when it first starts.
 Copy that file to the same place on each worker (`%USERPROFILE%\.cipherlab\cluster-token` on Windows), by USB or
@@ -289,6 +294,7 @@ Cipherlab's simplified form: symbol pairs instead of single symbols, read off in
 - `textkey.py` tests whether the key could be a piece of text
 - `movedkey.py` tries texts as running keys combined with a transposition
 - `huntview.py` reads a hunt's output folder for the Hunt tab
+- `grille.py` searches turning grilles combined with a repeating key
 - `cluster.py` shares searches among computers: the coordinator, workers, and the searches they can run
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
