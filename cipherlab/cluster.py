@@ -37,13 +37,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cribs as X, grille as G, hunt as H, kryptos, lang as L, samealphabet as SA
+from . import cribs as X, grille as G, hunt as H, kryptos, lang as L, samealphabet as SA, update
 
 PORT = 8019  # the coordinator's HTTP port
 DISCOVERY_PORT = 8018  # UDP port its announcements go to
 ANNOUNCE_EVERY = 1.0  # seconds between announcements
 LEASE = 120  # seconds a part stays leased without a heartbeat
 HEARTBEAT = 10  # seconds between a worker's progress reports
+DRAIN = 900  # seconds a worker about to update gives its parts in progress to finish
 TRIES = 3  # times a part may crash before the coordinator gives up on it
 WINDOW = 600  # seconds a signed request stays valid; the computers' clocks must agree this closely
 TOKEN_FILE = Path.home() / ".cipherlab" / "cluster-token"
@@ -467,6 +468,8 @@ class Coordinator:
         self.machines: dict[str, dict] = {}
         self.seen = collections.OrderedDict()  # request signatures already used, against replays
         self.stop = threading.Event()
+        self.commit = update.running_commit()  # what a worker on other code updates to
+        version()  # worked out now: an update could change the files while this process runs the old ones
         self._load()
         self.server = Server((host, port), self._handler())
         self.port = self.server.server_address[1]
@@ -786,7 +789,7 @@ class Coordinator:
 
     def route(self, method, path, data):
         if (method, path) == ("GET", "/hello"):
-            return 200, {"version": version(), "cipherlab": "coordinator"}
+            return 200, {"version": version(), "commit": self.commit, "cipherlab": "coordinator"}
         if (method, path) == ("GET", "/jobs"):
             return 200, {"jobs": self.jobs_list()}
         if (method, path) == ("POST", "/jobs"):
@@ -909,9 +912,12 @@ def find(token, address=None, timeout=5):
 
 class Worker:
     """Takes parts from a coordinator, runs them on its threads and sends back the results, until stopped.
-    Without an address it waits for a coordinator's announcement, and looks again if it loses it."""
+    Without an address it waits for a coordinator's announcement, and looks again if it loses it.
 
-    def __init__(self, token, address=None, threads=None, log=print, discovery_port=DISCOVERY_PORT):
+    When the coordinator runs other code, the worker stops. With updates=True it first finishes the parts it has, then
+    run() returns with `outdated` set and `needs` naming the coordinator's commit, for the caller to update to."""
+
+    def __init__(self, token, address=None, threads=None, log=print, discovery_port=DISCOVERY_PORT, updates=False):
         self.token, self.fixed, self.address = token, address, address
         self.threads = threads or max(1, (os.cpu_count() or 2) - 1)
         self.log, self.discovery_port = log, discovery_port
@@ -920,6 +926,8 @@ class Worker:
         self.info = {"machine": self.machine, "host": self.host, "threads": self.threads, "version": version(),
                      "os": f"{platform.system()} {platform.release()}"}
         self.stop = threading.Event()
+        self.updates, self.outdated, self.needs = updates, threading.Event(), ""
+        self.threads_running = []
         self.active: dict[tuple, np.ndarray] = {}  # (job, part) -> ticks
         self.lock = threading.Lock()
         self.hunts = {}  # (search, params) -> a Hunt to run parts with, on this computer
@@ -933,7 +941,7 @@ class Worker:
         return request(address, self.token, method, path, {**self.info, **(data or {})} if method == "POST" else None)
 
     def connect(self):
-        """Find the coordinator and check it runs the same code. False if stopped first."""
+        """Find the coordinator and check it runs the same code. False if stopped first, or if this worker must update."""
         while not self.stop.is_set():
             address = self.fixed
             if address is None:
@@ -948,6 +956,15 @@ class Worker:
                 self.log(f"Can't reach the coordinator at {address}: {e}")
                 self.stop.wait(5)
                 continue
+            if hello["version"] != version() and self.updates:
+                if not hello.get("commit"):
+                    self.log(f"The coordinator at {address} runs other code and can't say which commit: update it, and "
+                             "check that its copy has no edited files. Waiting for it.")
+                    self.stop.wait(update.RETRY)
+                    continue
+                self.address, self.needs = address, hello["commit"]  # parts in progress can still be sent there
+                self.outdated.set()
+                return False
             if hello["version"] != version():
                 raise ClusterError(f"The coordinator at {address} runs cipherlab version {hello['version']} and this "
                                    f"computer {version()}. Update both to the same commit (git pull), then start again.")
@@ -964,7 +981,7 @@ class Worker:
             return self.hunts[key]
 
     def _thread(self):
-        while not self.stop.is_set():
+        while not self.stop.is_set() and not self.outdated.is_set():
             if self.address is None:
                 self.stop.wait(1)
                 continue
@@ -972,6 +989,9 @@ class Worker:
                 got = self._ask("POST", "/lease")
             except ClusterError as e:
                 if "version" in str(e):
+                    if self.updates:
+                        self.outdated.set()
+                        return
                     self.log(str(e))
                     self.stop.set()
                     return
@@ -1042,20 +1062,35 @@ class Worker:
 
     def run(self):
         """Work until stopped (Ctrl-C, or stop.set())."""
-        if not self.connect():
-            return self
-        threads = [threading.Thread(target=self._thread, daemon=True) for _ in range(self.threads)]
-        threads.append(threading.Thread(target=self._heartbeat, daemon=True))
-        for t in threads:
-            t.start()
         try:
-            while not self.stop.wait(5):
-                if self.address is None and not self.connect():
-                    break
+            if not self.connect():
+                return self
+            self.threads_running = [threading.Thread(target=self._thread, daemon=True) for _ in range(self.threads)]
+            for t in [*self.threads_running, threading.Thread(target=self._heartbeat, daemon=True)]:
+                t.start()
+            while not self.stop.wait(1) and not self.outdated.is_set():
+                if self.address is None:
+                    self.connect()
+            if self.outdated.is_set() and not self.stop.is_set():
+                self.finish()
+                if not self.needs:
+                    self.connect()  # asks which commit to update to
         except KeyboardInterrupt:
             self.log("Stopping. Parts in progress here go back on the queue when their leases run out.")
             self.stop.set()
         return self
+
+    def finish(self, limit=None):
+        """Take no more parts, and wait for those in progress to be done and sent, up to DRAIN seconds."""
+        self.outdated.set()
+        end = time.time() + (DRAIN if limit is None else limit)
+        if self.active:
+            self.log(f"Finishing {len(self.active)} parts before updating, for up to {(end - time.time()) / 60:.0f} minutes.")
+        for t in self.threads_running:
+            while t.is_alive() and time.time() < end and not self.stop.is_set():
+                t.join(0.2)
+        if self.active and not self.stop.is_set():
+            self.log(f"{len(self.active)} parts are still running: they go back on the queue.")
 
     def start(self):
         """Run in a background thread; returns at once."""
