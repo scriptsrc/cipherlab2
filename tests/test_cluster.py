@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from cipherlab import ciphers as C, cluster as CL, grille as G, hunt as H, tracker as T
+from cipherlab import ciphers as C, cluster as CL, grille as G, hunt as H, samealphabet as SA, tracker as T
 from tests.test_hunt import CRIBS, P, enc
 
 TOKEN = "t" * 64
@@ -74,6 +74,28 @@ def test_turning_grille_job_finds_a_planted_answer(coord):
     run = json.loads(lines(coord.folder / "runs.jsonl")[0])
     assert run["parts"] == 128 and run["best_hits"] == 24 and not run["gaps"] and not run["failed"]
     assert "128/128 parts" in (coord.folder / job.folder / "summary.txt").read_text(encoding="utf-8")
+
+
+def test_same_alphabet_job_shows_the_best_reading_and_its_gaps(coord, monkeypatch):
+    """The answer arrives among lucky matches and one part with a setting too big to list."""
+    monkeypatch.setattr(SA, "slices", lambda m: 3)
+
+    def part(text, cribs, part, ticks):
+        k = int(part.split("|")[1])
+        return [5, 4, 1000, int(k == 2)], H.Finding(SA.SPACE, f"match {k}", 24, 24, text="ABC"[k] * 97, fit=(0.1, 0.9, 0.05)[k])
+
+    monkeypatch.setattr(SA, "run_part", part)
+    job = coord.submit("same-alphabet-columns", {"shortest": 8, "longest": 8})
+    w = CL.Worker(TOKEN, coord.address, threads=1, log=lambda m: None).start()
+    try:
+        assert wait_for(lambda: coord.jobs[job.id].status == "done")
+    finally:
+        w.stop.set()
+    said = (coord.folder / job.folder / "summary.txt").read_text(encoding="utf-8")
+    assert "3/3 parts, 15 settings fit the clues, 3,000 alphabets, 1 settings too big" in said
+    assert "best reading 0.90 (1 is English, LOOK AT THIS ONE): " + "B" * 97 in said
+    run = json.loads(lines(coord.folder / "runs.jsonl")[-1])
+    assert "match 1" in run["strongest"][0] and "1 with 8 key letters" in run["gaps"]
 
 
 def test_a_run_with_gaps_rules_nothing_out(tmp_path):
@@ -222,6 +244,8 @@ def test_only_registered_searches_with_sound_parameters_are_queued(coord):
                                  ("columnar-every-order", {"command": "x"}, "unexpected"),
                                  ("turning-grille", {"longest": 17}, "longest"),
                                  ("turning-grille", {"text": CT[:80], "cribs": "22:EAST"}, "94 to 100"),
+                                 ("same-alphabet-columns", {"longest": 13}, "longest"),
+                                 ("same-alphabet-columns", {"text": "A" * 128, "cribs": "1:AA"}, "20 to 127"),
                                  ("quick", {"text": CT}, "both text and cribs")):
         with pytest.raises(CL.ClusterError, match=said):
             CL.request(coord.address, TOKEN, "POST", "/jobs", {"search": search, "params": params})

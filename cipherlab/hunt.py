@@ -52,9 +52,14 @@ class Finding:
 
     def line(self):
         mark = "FULL MATCH" if self.full else f"{self.hits}/{self.known}"
-        odds = f", expected by luck {self.chance:.2g}" if self.full else ""
+        odds = f", expected by luck {self.chance:.2g}" if self.full and self.chance < math.inf else ""
         reads = f", reads as English {self.fit:.2f}" if self.fit is not None else ""
         return f"[{mark}] {self.space}: {self.model}{odds}{reads}"
+
+
+def rank(f):
+    """Which of two findings in a space is the better one: more letters right, then more checks, then reading better."""
+    return f.hits, f.shared, -math.inf if f.fit is None else f.fit
 
 
 class Setup:
@@ -490,7 +495,7 @@ class Hunt:
                 if f.chance < 0.01:
                     self.log("!!! " + f.line())
             old = self.best.get(key)
-            if old is None or (f.hits, f.shared) > (old.hits, old.shared):
+            if old is None or rank(f) > rank(old):
                 self.best[key] = f
         self.write_summary()
 
