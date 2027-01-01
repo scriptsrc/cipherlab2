@@ -37,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cribs as X, grille as G, hunt as H, kryptos, lang as L
+from . import cribs as X, grille as G, hunt as H, kryptos, lang as L, samealphabet as SA
 
 PORT = 8019  # the coordinator's HTTP port
 DISCOVERY_PORT = 8018  # UDP port its announcements go to
@@ -267,13 +267,7 @@ class TurningGrille(Search):
 
     @staticmethod
     def check(params):
-        extra = set(params) - {"shortest", "longest"}
-        if extra:
-            raise ClusterError(f"unexpected parameters: {', '.join(sorted(extra))}")
-        lo, hi = params.get("shortest", 1), params.get("longest", 10)
-        if not (isinstance(lo, int) and isinstance(hi, int) and G.SHORTEST <= lo <= hi <= G.LONGEST):
-            raise ClusterError(f"shortest and longest must be whole numbers with {G.SHORTEST} <= shortest <= longest <= {G.LONGEST}")
-        return {"shortest": lo, "longest": hi}
+        return key_lengths(params, G.SHORTEST, G.LONGEST)
 
     def parts(self, hunt):
         names = G.parts(self.params["shortest"], self.params["longest"])
@@ -313,7 +307,85 @@ class TurningGrille(Search):
                 "Beaufort, 2 alphabets.", f"--submit {self.name} --shortest {lo} --longest {hi}")
 
 
-SEARCHES = {s.name: s for s in (EveryColumnOrder, QuickSearches, TurningGrille)}
+class SameAlphabetColumns(Search):
+    """One scrambled alphabet, any at all, on both sides with a repeating key of `shortest` to `longest` letters, under
+    every keyword column arrangement (see samealphabet.py)."""
+    name = "same-alphabet-columns"
+    phase = "same alphabet, keyword columns"
+    ENGLISH = 0.6  # a match reading at least this well is worth a person's look: English is about 1, and luck reached 0.4
+
+    def __init__(self, params):
+        super().__init__(params)
+        try:
+            SA.check(self.text, self.cribs)
+        except ValueError as e:
+            raise ClusterError(str(e)) from None
+
+    @staticmethod
+    def check(params):
+        return key_lengths(params, SA.SHORTEST, SA.LONGEST)
+
+    def parts(self, hunt):
+        names = SA.parts(self.params["shortest"], self.params["longest"])
+        hunt.same = {}  # key length -> [parts done, parts, the four counts of samealphabet._scan, best Finding]
+        for name in names:
+            hunt.same.setdefault(int(name.split("|")[0]), [0, 0, np.zeros(4, np.int64), None])[1] += 1
+        return names
+
+    def label(self, part):
+        m, k, of = part.split("|")
+        return f"{m}-letter key, part {int(k) + 1} of {of}", 0, 1000
+
+    def run(self, hunt, part, ticks):
+        counts, f = SA.run_part(hunt.text, hunt.cribs, part, ticks)
+        return {"counts": counts, "finding": f and finding_to_dict(f)}
+
+    def fold(self, hunt, part, result, seconds, save=True):
+        m = int(part.split("|")[0])
+        f = result["finding"] and finding_from_dict(result["finding"])
+        with hunt.lock:
+            row = hunt.same[m]
+            row[0] += 1
+            row[2] += result["counts"]
+            better = f is not None and (row[3] is None or f.fit > row[3].fit)
+            if better:
+                row[3] = f
+            left, _, alphabets, big = row[2].tolist()
+            best = row[3]
+            hunt.progress[f"{m:>2}-letter keys"] = (
+                f"{row[0]}/{row[1]} parts, {left:,} settings fit the clues, {alphabets:,} alphabets"
+                + (f", {big:,} settings too big to list" if big else "")
+                + (f"; best reading {best.fit:.2f} (1 is English{', LOOK AT THIS ONE' if best.fit >= self.ENGLISH else ''}): "
+                   f"{best.text}" if best else ""))
+        if better or f is not None and f.fit >= self.ENGLISH:  # every part has a lucky match: keep those worth reading
+            hunt.record(f, f"{SA.SPACE}, {m}-letter key", save=save)
+
+    def gaps(self, hunt):
+        big = {m: int(row[2][3]) for m, row in hunt.same.items() if row[2][3]}
+        return ("Too many alphabets fit to list them all in some settings: "
+                + ", ".join(f"{n:,} with {m} key letters" for m, n in big.items()) + ".") if big else ""
+
+    def describe(self):
+        lo, hi = self.params["shortest"], self.params["longest"]
+        return (f"K1 and K2's method with any one scrambled alphabet on both sides, plus keyword columns, key of "
+                f"{lo if lo == hi else f'{lo}-{hi}'} letters",
+                "Every keyword column arrangement (standard and Myszkowski, rows or columns), moved before or after the key, "
+                "Vigenere and Beaufort, every alphabet that fits the clues. Judged by how the texts read.",
+                f"--submit {self.name} --shortest {lo} --longest {hi}")
+
+
+SEARCHES = {s.name: s for s in (EveryColumnOrder, QuickSearches, TurningGrille, SameAlphabetColumns)}
+
+
+def key_lengths(params, lowest, highest):
+    """Checked `shortest` and `longest` key lengths, 1 to 10 unless given."""
+    extra = set(params) - {"shortest", "longest"}
+    if extra:
+        raise ClusterError(f"unexpected parameters: {', '.join(sorted(extra))}")
+    lo, hi = params.get("shortest", 1), params.get("longest", 10)
+    if not (isinstance(lo, int) and isinstance(hi, int) and lowest <= lo <= hi <= highest):
+        raise ClusterError(f"shortest and longest must be whole numbers with {lowest} <= shortest <= longest <= {highest}")
+    return {"shortest": lo, "longest": hi}
 
 
 def check_target(target):
@@ -587,7 +659,7 @@ class Coordinator:
                "known": len(X.letters_at(o["search"].cribs)), "best": best,
                "best_hits": max((f.hits for f in h.best.values()), default=0),
                "full_matches": len(full), "unlikely_to_be_luck": sum(f.chance < 1 for f in full),
-               "strongest": [f.line() for f in sorted(full, key=lambda f: f.chance)[:5]],
+               "strongest": [f.line() for f in sorted(full, key=lambda f: (f.chance, -(f.fit or 0)))[:5]],
                "folder": str(self.folder / job.folder)}
         with open(self.folder / "runs.jsonl", "a", encoding="utf-8") as fh:
             fh.write(json.dumps(run) + "\n")
