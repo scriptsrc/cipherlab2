@@ -286,6 +286,23 @@ Hill, double transposition and Enigma are not covered. Ciphers that combine homo
 hunt either; the Zodiac's 340 (a homophonic substitution plus a diagonal transposition, solved in 2020) is cracked by the app in
 Cipherlab's simplified form: symbol pairs instead of single symbols, read off in one plain diagonal reading (Practice 15).
 
+### Updating
+
+    .venv/bin/python -m cipherlab --update          # move this copy to the latest main, and reinstall if needed
+    .venv/bin/python -m cipherlab --update check    # only say what is new
+
+The Hunt tab's **Check for updates** button does the same. To keep a whole cluster on the same code, start every
+computer with `--auto-update`:
+
+    .venv/bin/python -m cipherlab --coordinate --auto-update
+    .venv/bin/python -m cipherlab --worker --auto-update
+
+Then only the coordinator's computer needs updating (`--update`, in another terminal). The coordinator restarts by
+itself, and each worker finishes its parts (for up to 15 minutes), moves to the coordinator's commit and starts again.
+Updates only ever go forward to commits on GitHub's main branch. A copy with edited files, its own commits or another
+branch checked out is left alone, and says so. Anything merged to main will run on those computers unasked, so leave
+`--auto-update` off if others can merge there.
+
 ## How it is laid out
 
 - `analysis.py` measures the text and ranks suggestions, with reasons
@@ -305,6 +322,7 @@ Cipherlab's simplified form: symbol pairs instead of single symbols, read off in
 - `grille.py` searches turning grilles combined with a repeating key
 - `samealphabet.py` searches any one scrambled alphabet on both sides, with a repeating key and keyword columns
 - `cluster.py` shares searches among computers: the coordinator, workers, and the searches they can run
+- `update.py` updates this copy from GitHub's main branch and restarts it
 - `worldclock.py` holds the World Clock searches
 - `samples.py` holds the sample ciphertexts
 - `app.py` is the Textual interface

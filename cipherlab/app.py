@@ -12,7 +12,7 @@ from textual.widgets import (Button, DataTable, Footer, Input, Label, ProgressBa
                              TabbedContent, TabPane, TextArea)
 from textual.widgets.selection_list import Selection
 
-from . import analysis, cribs as X, huntview, kryptos, lang as L, samples, solvers
+from . import analysis, cribs as X, huntview, kryptos, lang as L, samples, solvers, update
 
 THEMES = [
     Theme("cipher-dark", dark=True, primary="#3987e5", secondary="#7d8794", accent="#3987e5", foreground="#e6e8eb",
@@ -168,6 +168,7 @@ class CipherLab(App):
                         with Horizontal(classes="row", id="hunthead"):
                             yield Label("Long search to follow", classes="sub", id="huntlabel")
                             yield Select([], prompt="No hunt output found", id="huntdir", allow_blank=True)
+                            yield Button("Check for updates", id="update", tooltip="Ask GitHub whether there is a newer Cipherlab")
                         with VerticalScroll(id="huntscroll"):
                             yield Static(id="huntview")
         yield Footer()
@@ -485,6 +486,42 @@ class CipherLab(App):
     def action_halt(self):
         if self.running:
             self.stop.set()
+
+    _update = None  # an update found by the button and not installed yet
+
+    @on(Button.Pressed, "#update")
+    def update_pressed(self, e):
+        e.button.disabled = True
+        self.update_work(self._update)
+
+    @work(thread=True, group="update")
+    def update_work(self, found):
+        """First press: ask GitHub. Second press, if there was something: install it."""
+        try:
+            if found is None:
+                status = update.check()
+                self.call_from_thread(self.update_checked, status)
+            else:
+                update.apply(found)
+                self.call_from_thread(self.update_installed)
+        except update.UpdateError as e:
+            self.call_from_thread(self.update_failed, str(e))
+
+    def update_checked(self, status):
+        button = self.query_one("#update", Button)
+        button.disabled = False
+        if status.available:
+            self._update, button.label, button.variant = status, "Update now", "primary"
+        self.notify(update.describe(status), title="Updates", markup=False, timeout=12)
+
+    def update_installed(self):
+        self._update, self.query_one("#update", Button).label = None, "Restart to finish"
+        self.notify("Updated. Close Cipherlab and start it again to use it.", title="Updates", timeout=12)
+
+    def update_failed(self, why):
+        button = self.query_one("#update", Button)
+        self._update, button.label, button.variant, button.disabled = None, "Check for updates", "default", False
+        self.notify(why, title="Can't update", severity="error", markup=False, timeout=15)
 
     HUNT_ROOT = "."
 

@@ -52,6 +52,9 @@ def main():
                         "and rail fences (grids, the default) or every keyword columnar arrangement (columns), then exit. "
                         "With --out, also writes summary.txt there")
     p.add_argument("--hill", action="store_true", help="test K4 as a Hill cipher with every 2x2, 3x3 and 4x4 matrix, then exit")
+    p.add_argument("--update", nargs="?", const="now", choices=("now", "check"),
+                   help="update this copy to the latest commit on GitHub's main branch, then exit. "
+                        "`--update check` only says what is new")
     h = p.add_argument_group("long search against K4's clues")
     h.add_argument("--hunt", action="store_true", help="search for K4's cipher for hours, using every core")
     h.add_argument("--hours", type=float, default=1.0, help="how long to search (default 1). Parts already started finish first")
@@ -88,8 +91,28 @@ def main():
     c.add_argument("--cancel", type=int, metavar="JOB", help="cancel a job on the coordinator, then exit")
     c.add_argument("--coordinator", metavar="HOST:PORT",
                    help="with --submit, --jobs or --cancel: the coordinator to use (default: this computer's, or one found on the network)")
+    c.add_argument("--auto-update", action="store_true",
+                   help="with --worker, update to the coordinator's commit when it changes and start again; "
+                        "with --coordinate, start again when this copy has been updated. Only commits on GitHub's main are used")
     c.add_argument("--token", metavar="FILE", help="the cluster's shared token (default ~/.cipherlab/cluster-token)")
     a = p.parse_args()
+    if a.auto_update or a.update:
+        from . import update
+
+        if a.update:
+            try:
+                status = update.check()
+                print(update.describe(status))
+                if status.available and a.update == "now":
+                    update.apply(status)
+                    print("Updated. Start cipherlab again to use it. A coordinator running with --auto-update restarts by itself.")
+            except update.UpdateError as e:
+                sys.exit(str(e))
+            return
+        if not a.coordinate and a.worker is None:
+            p.error("--auto-update goes with --worker or --coordinate")
+        if not update.supervised():
+            sys.exit(update.supervise(sys.argv[1:], log=lambda m: print(time.strftime("%H:%M:%S ") + m, flush=True)))
     if a.coordinate or a.worker is not None or a.submit or a.jobs or a.cancel is not None:
         from . import cluster
 
@@ -200,6 +223,8 @@ def main():
 
 
 def run_cluster(a, cluster):
+    from . import update
+
     def log(message):
         print(time.strftime("%H:%M:%S ") + message, flush=True)  # flushed, so a log file shows it at once
 
@@ -209,26 +234,34 @@ def run_cluster(a, cluster):
                 if v is not None}
 
     if a.coordinate:
-        token = cluster.load_token(a.token, create=True)
+        token, began = cluster.load_token(a.token, create=True), update.head()
         out = a.out if a.out != "hunt-results" else "cluster"
         co = cluster.Coordinator(out, token, port=a.port or cluster.PORT, log=log).start()
         print(f"Workers need a copy of {cluster.token_path(a.token)}, and the same cipherlab commit.")
         if a.submit:
             co.submit(a.submit, params(), by="--coordinate --submit")
-        if a.workers != 0:
-            cluster.Worker(token, f"127.0.0.1:{co.port}", a.workers, log=log).start()
+        own = cluster.Worker(token, f"127.0.0.1:{co.port}", a.workers, log=log).start() if a.workers != 0 else None
         print(cluster.describe_jobs(co.jobs_list()))
         print("Coordinating until stopped (Ctrl-C). Submit more with --submit; follow jobs in the app's Hunt tab or with --jobs.")
         try:
             while True:
-                time.sleep(3600)
+                time.sleep(5)
+                if a.auto_update and update.head() not in ("", began):
+                    log("This copy has been updated. Restarting the coordinator; finished parts are kept.")
+                    if own:
+                        own.finish()
+                    co.close()
+                    update.ask_restart()
         except KeyboardInterrupt:
             co.close()
             print("Stopped. Start it again with the same --out to carry on: finished parts are kept.")
         return
     token = cluster.load_token(a.token)
     if a.worker is not None:
-        cluster.Worker(token, a.worker or None, a.workers, log=log).run()
+        w = cluster.Worker(token, a.worker or None, a.workers, log=log, updates=a.auto_update).run()
+        if w.outdated.is_set() and not w.stop.is_set():
+            log("The coordinator runs other code.")
+            update.ask_restart(w.needs)
         return
     address = cluster.find(token, a.coordinator)
     if a.submit:
